@@ -33,13 +33,7 @@ export const FILE_EXTENSIONS = { jpg: 'jpg', webp: 'webp', png: 'png' }
 // fetch(dataUrl) round-trip that the toJpeg/toPng → fetch pattern requires.
 const MIME_TYPES = { jpg: 'image/jpeg', webp: 'image/webp', png: 'image/png' }
 
-// Requirement: Timestamp-first filenames for chronological sort in downloads folder
-// Approach: YYMMdd-HHmm prefix ensures newest files sort first alphabetically.
-//   Also avoids browser "already exists" prompts on repeated downloads.
-// Alternatives:
-//   - App name prefix (canvagrid-): Rejected - adds noise, doesn't help sorting
-//   - Full ISO timestamp: Rejected - too long, clutters filename
-//   - Unix epoch: Rejected - not human-readable
+// Legacy timestamp helper (YYMMdd-HHmmss) — no longer used for export filenames.
 export function getTimestamp() {
   const now = new Date()
   const yy = String(now.getFullYear()).slice(2)
@@ -51,14 +45,15 @@ export function getTimestamp() {
   return `${yy}${mm}${dd}-${hh}${min}${ss}`
 }
 
-// Requirement: PDF document title metadata for human-friendly sorting in file viewers
+// Requirement: Shared export base name for PDF metadata and all download filenames
 // Approach: YYMMDD - Platform-Subtype - sanitized_header_text (segments omitted when empty)
-// Why: Filenames stay timestamp-first; PDF title carries platform + design headline context
+// Why: One human-readable pattern sorts chronologically and describes the design everywhere
 // Alternatives:
-//   - App-branded title ("— CanvaGrid"): Rejected — user-facing title should describe the design
-//   - Filename-only metadata: Rejected — many upload flows read PDF title, not download name
+//   - Timestamp + platform id + WxH: Rejected — opaque, duplicates metadata viewers already show
+//   - PDF title only: Rejected — download names should match document title
 
-const PDF_HEADER_MAX_LEN = 60
+const EXPORT_HEADER_MAX_LEN = 60
+const FILENAME_UNSAFE_CHARS = /[\\/:*?"<>|]/g
 const STRUCTURED_HEADER_ELEMENTS = ['title', 'bodyHeading']
 
 /** Local calendar date as YYMMDD (no separators). */
@@ -69,11 +64,23 @@ export function formatPdfExportDateYYMMDD(date = new Date()) {
   return `${yy}${mm}${dd}`
 }
 
-/** Display name segment: trim, collapse whitespace runs to single hyphens. */
+/** Remove characters illegal on Windows / macOS / iOS / Android downloads. */
+export function sanitizeExportFilename(name) {
+  return String(name || '')
+    .replace(FILENAME_UNSAFE_CHARS, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[.\s]+$/g, '')
+    .trim()
+}
+
+/** Display name segment: trim, drop unsafe chars, collapse whitespace to single hyphens. */
 export function hyphenateDisplayName(name) {
   return String(name || '')
     .trim()
+    .replace(FILENAME_UNSAFE_CHARS, '')
     .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
 }
 
 /**
@@ -99,8 +106,9 @@ function plainTextFromMarkdown(content) {
 
 /**
  * First-page header slug: lowercase, underscores for whitespace, letters/digits/underscore only, ~60 char cap.
+ * Shared by PDF title metadata and export filenames.
  */
-export function sanitizePdfHeaderSlug(raw) {
+export function sanitizeExportHeaderSlug(raw) {
   const firstLine = plainTextFromMarkdown(raw).split(/\r?\n/)[0]?.trim() || ''
   if (!firstLine) return ''
 
@@ -109,11 +117,14 @@ export function sanitizePdfHeaderSlug(raw) {
   slug = slug.replace(/_+/g, '_').replace(/^_|_$/g, '')
   if (!slug) return ''
 
-  if (slug.length > PDF_HEADER_MAX_LEN) {
-    slug = slug.slice(0, PDF_HEADER_MAX_LEN).replace(/_+$/, '')
+  if (slug.length > EXPORT_HEADER_MAX_LEN) {
+    slug = slug.slice(0, EXPORT_HEADER_MAX_LEN).replace(/_+$/, '')
   }
   return slug
 }
+
+/** @deprecated Use sanitizeExportHeaderSlug */
+export const sanitizePdfHeaderSlug = sanitizeExportHeaderSlug
 
 function getStructuredHeaderRaw(textByCell, cellIndex) {
   const cellText = textByCell?.[cellIndex]
@@ -149,7 +160,7 @@ export function extractFirstPageHeaderText(pageSlice) {
     } else {
       raw = getStructuredHeaderRaw(pageSlice.text, index)
     }
-    const slug = sanitizePdfHeaderSlug(raw)
+    const slug = sanitizeExportHeaderSlug(raw)
     if (slug) return slug
   }
   return ''
@@ -185,8 +196,8 @@ export function getPageDesignSlice(adState, pageIndex = 0) {
   }
 }
 
-/** Full PDF document title string. */
-export function buildPdfDocumentTitle({
+/** Base export name (date + platform + optional header). Used for PDF title and download filenames. */
+export function buildExportBaseName({
   date = new Date(),
   platform,
   formatCountInGroup = 1,
@@ -200,7 +211,30 @@ export function buildPdfDocumentTitle({
   const headerSegment = extractFirstPageHeaderText(pageSlice)
   if (headerSegment) segments.push(headerSegment)
 
-  return segments.join(' - ')
+  return sanitizeExportFilename(segments.join(' - '))
+}
+
+/** Alias for buildExportBaseName — PDF document title metadata. */
+export function buildPdfDocumentTitle(params) {
+  return buildExportBaseName(params)
+}
+
+/** Multi-platform ZIP base: YYMMDD - multi - header_text */
+export function buildMultiPlatformZipBaseName({ date = new Date(), pageSlice }) {
+  const segments = [formatPdfExportDateYYMMDD(date), 'multi']
+  const headerSegment = extractFirstPageHeaderText(pageSlice)
+  if (headerSegment) segments.push(headerSegment)
+  return sanitizeExportFilename(segments.join(' - '))
+}
+
+/** Full download filename from base + extension, optional multi-page suffix (` - p1`). */
+export function buildExportFilename(baseName, extension, { pageNumber } = {}) {
+  const ext = String(extension || 'png').replace(/^\./, '')
+  let name = sanitizeExportFilename(baseName)
+  if (pageNumber != null && pageNumber >= 1) {
+    name = sanitizeExportFilename(`${name} - p${pageNumber}`)
+  }
+  return `${name}.${ext}`
 }
 
 // Wait for React re-render + browser paint to settle before canvas capture.

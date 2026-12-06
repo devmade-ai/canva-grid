@@ -5,7 +5,19 @@ import { saveAs } from 'file-saver'
 import { platforms, categoryLabels, categoryOrder, platformsByCategory, findFormat, findPlatformGroup } from '../config/platforms'
 import { debugLog } from '../utils/debugLog'
 import { useToast } from './Toast'
-import { getTimestamp, waitForPaint, hideCanvas, setFullScale, captureAsBlob, captureForPdf, FORMAT_OPTIONS, FILE_EXTENSIONS, buildPdfDocumentTitle, getPageDesignSlice } from '../utils/exportHelpers'
+import {
+  waitForPaint,
+  hideCanvas,
+  setFullScale,
+  captureAsBlob,
+  captureForPdf,
+  FORMAT_OPTIONS,
+  FILE_EXTENSIONS,
+  buildExportBaseName,
+  buildExportFilename,
+  buildMultiPlatformZipBaseName,
+  getPageDesignSlice,
+} from '../utils/exportHelpers'
 
 export default memo(function ExportButtons({ canvasRef, state, onPlatformChange, onExportFormatChange, onExportingChange, cancelExportRef, pageCount = 1, onSetActivePage }) {
   const { addToast } = useToast()
@@ -121,9 +133,15 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       const blob = await captureAsBlob(canvasRef.current, platform.width, platform.height, exportFormat, activeFontIds)
       restoreTransform()
 
-      const ts = getTimestamp()
-      const pageSuffix = pageCount > 1 ? `-p${String(state.activePage + 1).padStart(2, '0')}` : ''
-      saveAs(blob, `${ts}-${platform.id}-${platform.width}x${platform.height}${pageSuffix}.${ext}`)
+      const pageSlice = getPageDesignSlice(state, 0)
+      const platformGroup = findPlatformGroup(platform.id)
+      const baseName = buildExportBaseName({
+        platform,
+        formatCountInGroup: platformGroup.formats.length,
+        pageSlice,
+      })
+      const pageNumber = pageCount > 1 ? state.activePage + 1 : undefined
+      saveAs(blob, buildExportFilename(baseName, ext, { pageNumber }))
       debugLog('export', 'single-success', { platform: platform.id, sizeKB: Math.round(blob.size / 1024) })
       addToast('Download complete', { type: 'success' })
     } catch (error) {
@@ -135,7 +153,7 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       setExportOp(null)
       exportLockRef.current = false
     }
-  }, [canvasRef, state.platform, state.activePage, exportFormat, ext, pageCount, updateExporting, addToast, activeFontIds])
+  }, [canvasRef, state, exportFormat, ext, pageCount, updateExporting, addToast, activeFontIds])
 
   const handleExportAllPages = useCallback(async () => {
     if (!canvasRef.current || pageCount <= 1 || exportLockRef.current) return
@@ -151,6 +169,14 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
     const originalActivePage = state.activePage
     const restoreOpacity = hideCanvas(canvasRef.current)
     debugLog('export', 'all-pages-start', { platform: platform.id, format: exportFormat, pageCount })
+
+    const pageSlice = getPageDesignSlice(state, 0)
+    const platformGroup = findPlatformGroup(platform.id)
+    const baseName = buildExportBaseName({
+      platform,
+      formatCountInGroup: platformGroup.formats.length,
+      pageSlice,
+    })
 
     try {
       for (let i = 0; i < pageCount; i++) {
@@ -170,13 +196,11 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
         const blob = await captureAsBlob(canvasRef.current, platform.width, platform.height, exportFormat, activeFontIds)
         restoreTransform()
 
-        const pageNum = String(i + 1).padStart(2, '0')
-        zip.file(`${platform.id}-${platform.width}x${platform.height}-p${pageNum}.${ext}`, blob)
+        zip.file(buildExportFilename(baseName, ext, { pageNumber: i + 1 }), blob)
       }
 
       const content = await zip.generateAsync({ type: 'blob' })
-      const ts = getTimestamp()
-      saveAs(content, `${ts}-pages.zip`)
+      saveAs(content, buildExportFilename(baseName, 'zip'))
       debugLog('export', 'all-pages-success', { pageCount, sizeKB: Math.round(content.size / 1024) })
       addToast(`${pageCount} pages exported`, { type: 'success' })
 
@@ -192,7 +216,7 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       setExportOp(null)
       exportLockRef.current = false
     }
-  }, [canvasRef, state.platform, state.activePage, exportFormat, ext, pageCount, onSetActivePage, updateExporting, addToast, cancelledRef, activeFontIds])
+  }, [canvasRef, state, exportFormat, ext, pageCount, onSetActivePage, updateExporting, addToast, cancelledRef, activeFontIds])
 
   // Requirement: PDF export for LinkedIn carousel documents and general print-to-PDF
   // Approach: Capture pages as lossless PNG at pixelRatio:2 (digital) or 1 (print),
@@ -274,17 +298,18 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       // Approach: buildPdfDocumentTitle from export date, platform config, and page-0 header text;
       //   PDFDocument.create({ updateMetadata: false }) skips pdf-lib Creator/Producer defaults;
       //   setCreationDate/setModificationDate preserve useful timestamps without branding.
+      const pageSlice = getPageDesignSlice(state, 0)
       const platformGroup = findPlatformGroup(platform.id)
-      const pdfTitle = buildPdfDocumentTitle({
+      const baseName = buildExportBaseName({
         platform,
         formatCountInGroup: platformGroup.formats.length,
-        pageSlice: getPageDesignSlice(state, 0),
+        pageSlice,
       })
       const pdfDoc = await PDFDocument.create({ updateMetadata: false })
       const pdfNow = new Date()
       pdfDoc.setCreationDate(pdfNow)
       pdfDoc.setModificationDate(pdfNow)
-      pdfDoc.setTitle(pdfTitle)
+      pdfDoc.setTitle(baseName)
 
       for (let i = 0; i < pageImages.length; i++) {
         const { data, format } = pageImages[i]
@@ -303,10 +328,9 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       }
 
       const pdfBytes = await pdfDoc.save()
-      const ts = getTimestamp()
       saveAs(
         new Blob([pdfBytes], { type: 'application/pdf' }),
-        `${ts}-${platform.id}-${platform.width}x${platform.height}.pdf`
+        buildExportFilename(baseName, 'pdf'),
       )
       debugLog('export', 'pdf-success', { platform: platform.id, pagePt: `${widthPt}x${heightPt}`, pixelRatio: pdfPixelRatio, sizeKB: Math.round(pdfBytes.length / 1024), totalPages })
       addToast('PDF saved', { type: 'success' })
@@ -342,6 +366,9 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
     const restoreOpacity = hideCanvas(canvasRef.current)
     debugLog('export', 'multi-start', { format: exportFormat, platformCount: platformsToExport.length })
 
+    const pageSlice = getPageDesignSlice(state, 0)
+    const zipBaseName = buildMultiPlatformZipBaseName({ pageSlice })
+
     try {
       const failed = []
       for (let i = 0; i < platformsToExport.length; i++) {
@@ -358,7 +385,13 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
           const blob = await captureAsBlob(canvasRef.current, platform.width, platform.height, exportFormat, activeFontIds)
           restoreTransform()
 
-          zip.file(`${platform.id}-${platform.width}x${platform.height}.${ext}`, blob)
+          const platformGroup = findPlatformGroup(platform.id)
+          const fileBaseName = buildExportBaseName({
+            platform,
+            formatCountInGroup: platformGroup.formats.length,
+            pageSlice,
+          })
+          zip.file(buildExportFilename(fileBaseName, ext), blob)
         } catch (err) {
           failed.push(platform.name)
           debugLog('export', 'multi-platform-fail', { platform: platform.id, error: err.message }, 'warn')
@@ -368,8 +401,7 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       const successCount = platformsToExport.length - failed.length
       if (successCount > 0) {
         const content = await zip.generateAsync({ type: 'blob' })
-        const ts = getTimestamp()
-        saveAs(content, `${ts}-multi.zip`)
+        saveAs(content, buildExportFilename(zipBaseName, 'zip'))
         debugLog('export', 'multi-success', { platformCount: successCount, failed: failed.length, sizeKB: Math.round(content.size / 1024) })
       }
 
@@ -392,7 +424,7 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       setExportOp(null)
       exportLockRef.current = false
     }
-  }, [canvasRef, state.platform, exportFormat, ext, onPlatformChange, updateExporting, selectedPlatforms, addToast, activeFontIds])
+  }, [canvasRef, state, exportFormat, ext, onPlatformChange, updateExporting, selectedPlatforms, addToast, activeFontIds])
 
   return (
     <div className="space-y-3">

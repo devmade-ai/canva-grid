@@ -45,7 +45,7 @@ describe('exportHelpers constants', () => {
   })
 })
 
-describe('PDF document title helpers', () => {
+describe('Export naming helpers', () => {
   let helpers
 
   beforeAll(async () => {
@@ -60,9 +60,13 @@ describe('PDF document title helpers', () => {
     formatPdfExportDateYYMMDD,
     hyphenateDisplayName,
     buildPdfPlatformTitleSegment,
-    sanitizePdfHeaderSlug,
+    sanitizeExportHeaderSlug,
+    sanitizeExportFilename,
     extractFirstPageHeaderText,
+    buildExportBaseName,
     buildPdfDocumentTitle,
+    buildExportFilename,
+    buildMultiPlatformZipBaseName,
     getPageDesignSlice,
   } = helpers || {}
 
@@ -74,7 +78,7 @@ describe('PDF document title helpers', () => {
   test('buildPdfPlatformTitleSegment with multiple formats joins platform and subtype', () => {
     if (!buildPdfPlatformTitleSegment) return
     const platform = { platformName: 'Instagram', name: 'Story / Reels' }
-    expect(buildPdfPlatformTitleSegment(platform, 4)).toBe('Instagram-Story-/-Reels')
+    expect(buildPdfPlatformTitleSegment(platform, 4)).toBe('Instagram-Story-Reels')
   })
 
   test('buildPdfPlatformTitleSegment with single format uses platform only', () => {
@@ -83,13 +87,43 @@ describe('PDF document title helpers', () => {
     expect(buildPdfPlatformTitleSegment(platform, 1)).toBe('TikTok')
   })
 
-  test('sanitizePdfHeaderSlug lowercases, underscores spaces, strips punctuation, caps length', () => {
-    if (!sanitizePdfHeaderSlug) return
-    expect(sanitizePdfHeaderSlug('  How   To Whatever!  ')).toBe('how_to_whatever')
-    expect(sanitizePdfHeaderSlug('Café & Résumé 101')).toBe('café_résumé_101')
-    expect(sanitizePdfHeaderSlug('___')).toBe('')
+  test('sanitizeExportHeaderSlug lowercases, underscores spaces, strips punctuation, caps length', () => {
+    if (!sanitizeExportHeaderSlug) return
+    expect(sanitizeExportHeaderSlug('  How   To Whatever!  ')).toBe('how_to_whatever')
+    expect(sanitizeExportHeaderSlug('Café & Résumé 101')).toBe('café_résumé_101')
+    expect(sanitizeExportHeaderSlug('___')).toBe('')
     const long = 'a'.repeat(80)
-    expect(sanitizePdfHeaderSlug(long).length).toBeLessThanOrEqual(60)
+    expect(sanitizeExportHeaderSlug(long).length).toBeLessThanOrEqual(60)
+  })
+
+  test('sanitizeExportFilename strips cross-platform illegal characters', () => {
+    if (!sanitizeExportFilename || !hyphenateDisplayName) return
+    expect(sanitizeExportFilename('bad/name:test')).toBe('badnametest')
+    expect(hyphenateDisplayName('Twitter / X')).toBe('Twitter-X')
+  })
+
+  test('buildExportFilename adds extension and page suffix', () => {
+    if (!buildExportFilename) return
+    expect(buildExportFilename('261203 - Instagram-Story - how_to_whatever', 'png')).toBe(
+      '261203 - Instagram-Story - how_to_whatever.png',
+    )
+    expect(buildExportFilename('261203 - Instagram-Story - how_to_whatever', 'png', { pageNumber: 2 })).toBe(
+      '261203 - Instagram-Story - how_to_whatever - p2.png',
+    )
+  })
+
+  test('buildMultiPlatformZipBaseName uses multi segment and header', () => {
+    if (!buildMultiPlatformZipBaseName) return
+    const name = buildMultiPlatformZipBaseName({
+      date: new Date(2026, 11, 3),
+      pageSlice: {
+        textMode: 'structured',
+        layout: { structure: [{ subdivisions: 1 }] },
+        text: { 0: { title: { content: 'how to whatever' } } },
+        freeformText: {},
+      },
+    })
+    expect(name).toBe('261203 - multi - how_to_whatever')
   })
 
   test('extractFirstPageHeaderText prefers title then bodyHeading across cells', () => {
@@ -119,9 +153,9 @@ describe('PDF document title helpers', () => {
     expect(extractFirstPageHeaderText(pageSlice)).toBe('hello_world')
   })
 
-  test('buildPdfDocumentTitle omits header segment when empty', () => {
-    if (!buildPdfDocumentTitle) return
-    const title = buildPdfDocumentTitle({
+  test('buildExportBaseName omits header segment when empty', () => {
+    if (!buildExportBaseName) return
+    const title = buildExportBaseName({
       date: new Date(2026, 11, 3),
       platform: { platformName: 'Instagram', name: 'Story' },
       formatCountInGroup: 4,
@@ -130,9 +164,9 @@ describe('PDF document title helpers', () => {
     expect(title).toBe('261203 - Instagram-Story')
   })
 
-  test('buildPdfDocumentTitle includes header when present', () => {
-    if (!buildPdfDocumentTitle) return
-    const title = buildPdfDocumentTitle({
+  test('buildExportBaseName includes header when present', () => {
+    if (!buildExportBaseName) return
+    const title = buildExportBaseName({
       date: new Date(2026, 11, 3),
       platform: { platformName: 'Instagram', name: 'Story' },
       formatCountInGroup: 4,
