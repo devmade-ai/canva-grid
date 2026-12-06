@@ -2,10 +2,10 @@ import { useState, useCallback, useRef, useMemo, memo } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
-import { platforms, categoryLabels, categoryOrder, platformsByCategory, findFormat } from '../config/platforms'
+import { platforms, categoryLabels, categoryOrder, platformsByCategory, findFormat, findPlatformGroup } from '../config/platforms'
 import { debugLog } from '../utils/debugLog'
 import { useToast } from './Toast'
-import { getTimestamp, waitForPaint, hideCanvas, setFullScale, captureAsBlob, captureForPdf, FORMAT_OPTIONS, FILE_EXTENSIONS } from '../utils/exportHelpers'
+import { getTimestamp, waitForPaint, hideCanvas, setFullScale, captureAsBlob, captureForPdf, FORMAT_OPTIONS, FILE_EXTENSIONS, buildPdfDocumentTitle, getPageDesignSlice } from '../utils/exportHelpers'
 
 export default memo(function ExportButtons({ canvasRef, state, onPlatformChange, onExportFormatChange, onExportingChange, cancelExportRef, pageCount = 1, onSetActivePage }) {
   const { addToast } = useToast()
@@ -270,9 +270,21 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       const widthPt = platform.width * pxToPt
       const heightPt = platform.height * pxToPt
 
-      const pdfDoc = await PDFDocument.create()
-      pdfDoc.setTitle(`${platform.name} — CanvaGrid`)
-      pdfDoc.setCreator('CanvaGrid')
+      // Requirement: Descriptive PDF title without app/pdf-lib branding in metadata
+      // Approach: buildPdfDocumentTitle from export date, platform config, and page-0 header text;
+      //   PDFDocument.create({ updateMetadata: false }) skips pdf-lib Creator/Producer defaults;
+      //   setCreationDate/setModificationDate preserve useful timestamps without branding.
+      const platformGroup = findPlatformGroup(platform.id)
+      const pdfTitle = buildPdfDocumentTitle({
+        platform,
+        formatCountInGroup: platformGroup.formats.length,
+        pageSlice: getPageDesignSlice(state, 0),
+      })
+      const pdfDoc = await PDFDocument.create({ updateMetadata: false })
+      const pdfNow = new Date()
+      pdfDoc.setCreationDate(pdfNow)
+      pdfDoc.setModificationDate(pdfNow)
+      pdfDoc.setTitle(pdfTitle)
 
       for (let i = 0; i < pageImages.length; i++) {
         const { data, format } = pageImages[i]
@@ -311,7 +323,7 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       setExportOp(null)
       exportLockRef.current = false
     }
-  }, [canvasRef, state.platform, state.activePage, pageCount, onSetActivePage, updateExporting, pdfQuality, addToast, cancelledRef, activeFontIds])
+  }, [canvasRef, state, pageCount, onSetActivePage, updateExporting, pdfQuality, addToast, cancelledRef, activeFontIds])
 
   const handleExportMultiple = useCallback(async () => {
     if (!canvasRef.current || exportLockRef.current) return
