@@ -7,9 +7,13 @@
 // Licences (see package.json dependencies): png-chunks-* / png-chunk-text (MIT), png-chunk-itxt (MIT),
 //   piexifjs (MIT), node-webpmux (LGPL-3.0-or-later)
 
-import buffer from 'buffer'
+// Requirement: Production embed chunk must not rely on a broken Buffer re-export from vendor chunks.
+// Approach: Prefer global Buffer from vite-plugin-node-polyfills; fall back to buffer package.
+// Alternatives:
+//   - Import only from vendor-export: Rejected — prod bundle had undefined Buffer (WebP embed failed).
+import bufferModule from 'buffer'
 
-const { Buffer } = buffer
+const Buffer = globalThis.Buffer ?? bufferModule.Buffer
 import extractPngChunks from 'png-chunks-extract'
 import encodePngChunks from 'png-chunks-encode'
 import textChunk from 'png-chunk-text'

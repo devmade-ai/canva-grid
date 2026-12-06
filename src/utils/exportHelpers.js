@@ -9,9 +9,10 @@ import {
   FILENAME_UNSAFE_CHARS,
   sanitizeExportFilename,
   resolveExportBaseName,
+  clampExportBaseName,
 } from './exportFilenameUtils.js'
 
-export { sanitizeExportFilename, resolveExportBaseName }
+export { sanitizeExportFilename, resolveExportBaseName, clampExportBaseName }
 
 // Bridge fontEmbed's per-weight / per-font warning callback to the structured
 // debug log. Silent degradation in the field is what produced the original
@@ -208,7 +209,7 @@ export function buildExportBaseName({
   const headerSegment = extractFirstPageHeaderText(pageSlice)
   if (headerSegment) segments.push(headerSegment)
 
-  return sanitizeExportFilename(segments.join(' - '))
+  return clampExportBaseName(segments.join(' - '))
 }
 
 /** Alias for buildExportBaseName — PDF document title metadata. */
@@ -221,7 +222,7 @@ export function buildMultiPlatformZipBaseName({ date = new Date(), pageSlice }) 
   const segments = [formatPdfExportDateYYMMDD(date), 'multi']
   const headerSegment = extractFirstPageHeaderText(pageSlice)
   if (headerSegment) segments.push(headerSegment)
-  return sanitizeExportFilename(segments.join(' - '))
+  return clampExportBaseName(segments.join(' - '))
 }
 
 /**

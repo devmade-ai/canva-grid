@@ -1,6 +1,13 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Buffer } from 'buffer'
 import './index.css'
+
+// Requirement: Lazy embed chunk (node-webpmux) needs Buffer in production vendor splits.
+// Approach: Set global before any dynamic import of imageMetadata/embed.js.
+if (typeof globalThis.Buffer === 'undefined') {
+  globalThis.Buffer = Buffer
+}
 import App from './App.jsx'
 import { mountDebugPill } from './components/DebugPill.jsx'
 import { cleanupOldCaches } from './utils/pwaCleanup'

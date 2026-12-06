@@ -21,6 +21,7 @@ import {
   applyPdfCreatorMetadata,
 } from '../utils/exportHelpers'
 import { embedExportImageMetadata } from '../utils/imageMetadata/lazy'
+import { tagExportImageBlob } from '../utils/tagExportImageBlob'
 import ExportConfirmModal from './ExportConfirmModal'
 
 const MULTI_ZIP_INNER_NOTE =
@@ -67,16 +68,16 @@ export default memo(function ExportButtons({
   const ext = FILE_EXTENSIONS[exportFormat] || 'png'
 
   const tagImageExportBlob = useCallback(async (blob, baseName, { pageNumber, exportDate = new Date(), creatorName } = {}) => {
-    try {
-      return await embedExportImageMetadata(blob, exportFormat, {
+    return tagExportImageBlob({
+      embedExportImageMetadata,
+      blob,
+      exportFormat,
+      metadata: {
         title: buildExportMetadataTitle(baseName, { pageNumber }),
         creatorName: creatorName ?? state.creatorName,
         createdAt: exportDate,
-      })
-    } catch (metaError) {
-      debugLog('export', 'metadata-embed-failed', { error: metaError.message }, 'warn')
-      return blob
-    }
+      },
+    })
   }, [exportFormat, state.creatorName])
   const currentFormat = findFormat(state.platform)
   // Active title + body font IDs — passed to capture helpers so html-to-image

@@ -68,7 +68,7 @@ export default function ExportConfirmModal({
     >
       <div
         ref={modalBoxRef}
-        className="modal-box max-w-md w-[calc(100%-2rem)] flex flex-col max-h-[min(85dvh,calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-0.5rem))] min-w-0 p-4 sm:p-6"
+        className="modal-box flex flex-col max-h-[min(85dvh,calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-0.5rem))] min-w-0 p-4 sm:p-6"
       >
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-1 gap-4">
           <h3 id="export-confirm-title" className="text-lg font-semibold text-base-content shrink-0">
