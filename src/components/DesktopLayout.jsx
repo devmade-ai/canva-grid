@@ -52,6 +52,7 @@ export default function DesktopLayout({
   // Platform / export
   setPlatform,
   setExportFormat,
+  setCreatorName,
   // Undo/redo
   undo,
   redo,
@@ -232,7 +233,7 @@ export default function DesktopLayout({
 
             <div className="mt-5">
               <ErrorBoundary title="Export error" message="Failed to load export options.">
-                <ExportButtons canvasRef={canvasRef} state={state} onPlatformChange={setPlatform} onExportFormatChange={setExportFormat} onExportingChange={setIsExporting} cancelExportRef={cancelExportRef} pageCount={pageCount} onSetActivePage={setActivePage} />
+                <ExportButtons canvasRef={canvasRef} state={state} onPlatformChange={setPlatform} onExportFormatChange={setExportFormat} onExportingChange={setIsExporting} onCreatorNameChange={setCreatorName} cancelExportRef={cancelExportRef} pageCount={pageCount} onSetActivePage={setActivePage} />
               </ErrorBoundary>
             </div>
           </div>

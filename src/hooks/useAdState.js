@@ -14,6 +14,7 @@ import { countCells, cleanupOrphanedCells, shiftCellIndices, swapCellIndices, sh
 import { createFreeformBlock } from '../config/textDefaults'
 import * as designStorage from '../utils/designStorage'
 import { debugLog } from '../utils/debugLog'
+import { CREATOR_NAME_DEFAULT, clampCreatorNameInput, ensureCreatorNameOnLoadedState } from '../utils/designStateMerge'
 
 // Requirement: Default theme uses first preset's default variant (neutral/dark).
 // Approach: Resolve variant colors from the structured theme definition.
@@ -175,6 +176,8 @@ export const defaultState = {
   logo: null,
   logoPosition: 'bottom-right',
   logoSize: 0.15,
+  // Optional PDF attribution — shared across pages (saved with design, undo/redo)
+  creatorName: CREATOR_NAME_DEFAULT,
 
   layout: {
     type: 'rows',
@@ -381,6 +384,10 @@ export function useAdState() {
 
   const setLogoSize = useCallback((logoSize) => {
     setState((prev) => ({ ...prev, logoSize }))
+  }, [setState])
+
+  const setCreatorName = useCallback((creatorName) => {
+    setState((prev) => ({ ...prev, creatorName: clampCreatorNameInput(creatorName) }))
   }, [setState])
 
   // Requirement: Per-cell structured text — setText now takes cellIndex
@@ -936,6 +943,7 @@ export function useAdState() {
         if (!loadedState.pages) loadedState.pages = [null]
         if (!loadedState.textMode) loadedState.textMode = 'structured'
         if (!loadedState.freeformText) loadedState.freeformText = {}
+        ensureCreatorNameOnLoadedState(loadedState)
         // Requirement: Backward compat for saved designs without theme variant.
         // Approach: Migrate old 'dark'/'light' presets to 'neutral' with variant,
         //   and add variant field to any theme missing it.
@@ -1005,6 +1013,7 @@ export function useAdState() {
     setLogo,
     setLogoPosition,
     setLogoSize,
+    setCreatorName,
     setText,
     setLayout,
     setTheme,

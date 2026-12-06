@@ -15,11 +15,28 @@ import {
   FILE_EXTENSIONS,
   buildExportBaseName,
   buildExportFilename,
+  buildExportMetadataTitle,
   buildMultiPlatformZipBaseName,
   getPageDesignSlice,
+  applyPdfCreatorMetadata,
 } from '../utils/exportHelpers'
+import { embedExportImageMetadata } from '../utils/imageMetadata/lazy'
+import ExportConfirmModal from './ExportConfirmModal'
 
-export default memo(function ExportButtons({ canvasRef, state, onPlatformChange, onExportFormatChange, onExportingChange, cancelExportRef, pageCount = 1, onSetActivePage }) {
+const MULTI_ZIP_INNER_NOTE =
+  'Files inside the ZIP keep automatic names for each platform size.'
+
+export default memo(function ExportButtons({
+  canvasRef,
+  state,
+  onPlatformChange,
+  onExportFormatChange,
+  onExportingChange,
+  onCreatorNameChange,
+  cancelExportRef,
+  pageCount = 1,
+  onSetActivePage,
+}) {
   const { addToast } = useToast()
   const [isExporting, setIsExporting] = useState(false)
   const [exportProgress, setExportProgress] = useState(null)
@@ -44,9 +61,23 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
   // State-based `isExporting` is too slow (React batching delays the update), allowing
   // rapid clicks to fire two handlers before the disabled prop takes effect.
   const exportLockRef = useRef(false)
+  const [exportConfirm, setExportConfirm] = useState(null)
 
   const exportFormat = state.exportFormat || 'png'
   const ext = FILE_EXTENSIONS[exportFormat] || 'png'
+
+  const tagImageExportBlob = useCallback(async (blob, baseName, { pageNumber, exportDate = new Date(), creatorName } = {}) => {
+    try {
+      return await embedExportImageMetadata(blob, exportFormat, {
+        title: buildExportMetadataTitle(baseName, { pageNumber }),
+        creatorName: creatorName ?? state.creatorName,
+        createdAt: exportDate,
+      })
+    } catch (metaError) {
+      debugLog('export', 'metadata-embed-failed', { error: metaError.message }, 'warn')
+      return blob
+    }
+  }, [exportFormat, state.creatorName])
   const currentFormat = findFormat(state.platform)
   // Active title + body font IDs — passed to capture helpers so html-to-image
   // embeds them via fontEmbedCSS instead of trying to read cross-origin
@@ -107,16 +138,90 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
     onExportingChange?.(value)
   }, [onExportingChange])
 
+  const openExportConfirm = useCallback((kind) => {
+    if (exportLockRef.current) return
+
+    const pageSlice = getPageDesignSlice(state, 0)
+    const platform = platforms.find((p) => p.id === state.platform)
+
+    if (kind === 'multi') {
+      if (selectedPlatforms.size === 0) {
+        addToast('Select at least one platform to export.', { type: 'warning' })
+        return
+      }
+    } else if (!platform) {
+      return
+    }
+
+    if (kind === 'allPages' && pageCount <= 1) return
+
+    const platformGroup = platform ? findPlatformGroup(platform.id) : null
+    let defaultBaseName = ''
+    let extension = ext
+    let title = 'Download file'
+    let innerFilesNote = ''
+
+    switch (kind) {
+      case 'single':
+        defaultBaseName = buildExportBaseName({
+          platform,
+          formatCountInGroup: platformGroup.formats.length,
+          pageSlice,
+        })
+        extension = ext
+        title = 'Download image'
+        break
+      case 'allPages':
+        defaultBaseName = buildExportBaseName({
+          platform,
+          formatCountInGroup: platformGroup.formats.length,
+          pageSlice,
+        })
+        extension = 'zip'
+        title = `Download ${pageCount} pages`
+        break
+      case 'pdf':
+        defaultBaseName = buildExportBaseName({
+          platform,
+          formatCountInGroup: platformGroup.formats.length,
+          pageSlice,
+        })
+        extension = 'pdf'
+        title = 'Save PDF'
+        break
+      case 'multi':
+        defaultBaseName = buildMultiPlatformZipBaseName({ pageSlice })
+        extension = 'zip'
+        title = 'Download platforms'
+        innerFilesNote = MULTI_ZIP_INNER_NOTE
+        break
+      default:
+        return
+    }
+
+    setExportConfirm({ kind, defaultBaseName, extension, title, innerFilesNote })
+  }, [state, ext, pageCount, selectedPlatforms, addToast])
+
   // Requirement: Single-image download matching the multi-platform export reliability
   // Approach: Set transform AFTER React re-render settles
   // Alternatives:
   //   - Set transform before waiting: Rejected - React re-render from updateExporting()
   //     overwrites the manual transform back to scale(previewScale) during the wait
-  const handleExportSingle = useCallback(async () => {
-    if (!canvasRef.current || exportLockRef.current) return
+  const executeExportSingle = useCallback(async (baseName, creatorName) => {
+    if (!canvasRef.current) {
+      addToast('Could not find the design to export. Refresh and try again.', { type: 'error' })
+      return
+    }
+    if (exportLockRef.current) {
+      addToast('An export is already in progress.', { type: 'warning' })
+      return
+    }
 
     const platform = platforms.find((p) => p.id === state.platform)
-    if (!platform) return
+    if (!platform) {
+      addToast('Unknown export size. Pick a platform and try again.', { type: 'error' })
+      return
+    }
 
     exportLockRef.current = true
     updateExporting(true)
@@ -130,17 +235,12 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       const restoreTransform = setFullScale(canvasRef.current)
       await waitForPaint()
 
-      const blob = await captureAsBlob(canvasRef.current, platform.width, platform.height, exportFormat, activeFontIds)
+      let blob = await captureAsBlob(canvasRef.current, platform.width, platform.height, exportFormat, activeFontIds)
       restoreTransform()
 
-      const pageSlice = getPageDesignSlice(state, 0)
-      const platformGroup = findPlatformGroup(platform.id)
-      const baseName = buildExportBaseName({
-        platform,
-        formatCountInGroup: platformGroup.formats.length,
-        pageSlice,
-      })
       const pageNumber = pageCount > 1 ? state.activePage + 1 : undefined
+      const exportDate = new Date()
+      blob = await tagImageExportBlob(blob, baseName, { pageNumber, exportDate, creatorName })
       saveAs(blob, buildExportFilename(baseName, ext, { pageNumber }))
       debugLog('export', 'single-success', { platform: platform.id, sizeKB: Math.round(blob.size / 1024) })
       addToast('Download complete', { type: 'success' })
@@ -153,9 +253,9 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       setExportOp(null)
       exportLockRef.current = false
     }
-  }, [canvasRef, state, exportFormat, ext, pageCount, updateExporting, addToast, activeFontIds])
+  }, [canvasRef, state, exportFormat, ext, pageCount, updateExporting, addToast, activeFontIds, tagImageExportBlob])
 
-  const handleExportAllPages = useCallback(async () => {
+  const executeExportAllPages = useCallback(async (baseName, creatorName) => {
     if (!canvasRef.current || pageCount <= 1 || exportLockRef.current) return
 
     exportLockRef.current = true
@@ -170,13 +270,7 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
     const restoreOpacity = hideCanvas(canvasRef.current)
     debugLog('export', 'all-pages-start', { platform: platform.id, format: exportFormat, pageCount })
 
-    const pageSlice = getPageDesignSlice(state, 0)
-    const platformGroup = findPlatformGroup(platform.id)
-    const baseName = buildExportBaseName({
-      platform,
-      formatCountInGroup: platformGroup.formats.length,
-      pageSlice,
-    })
+    const exportDate = new Date()
 
     try {
       for (let i = 0; i < pageCount; i++) {
@@ -193,9 +287,10 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
         const restoreTransform = setFullScale(canvasRef.current)
         await waitForPaint()
 
-        const blob = await captureAsBlob(canvasRef.current, platform.width, platform.height, exportFormat, activeFontIds)
+        let blob = await captureAsBlob(canvasRef.current, platform.width, platform.height, exportFormat, activeFontIds)
         restoreTransform()
 
+        blob = await tagImageExportBlob(blob, baseName, { pageNumber: i + 1, exportDate, creatorName })
         zip.file(buildExportFilename(baseName, ext, { pageNumber: i + 1 }), blob)
       }
 
@@ -216,7 +311,7 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       setExportOp(null)
       exportLockRef.current = false
     }
-  }, [canvasRef, state, exportFormat, ext, pageCount, onSetActivePage, updateExporting, addToast, cancelledRef, activeFontIds])
+  }, [canvasRef, state, exportFormat, ext, pageCount, onSetActivePage, updateExporting, addToast, cancelledRef, activeFontIds, tagImageExportBlob])
 
   // Requirement: PDF export for LinkedIn carousel documents and general print-to-PDF
   // Approach: Capture pages as lossless PNG at pixelRatio:2 (digital) or 1 (print),
@@ -230,11 +325,14 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
   //   - jsPDF: Replaced — suspected quality loss in addImage dimension scaling.
   //   - window.open + window.print: Rejected - broken on mobile (about:blank, wrong sizes)
   //   - Direct window.print() on app: Rejected - prints entire UI, not just canvas
-  const handleExportPDF = useCallback(async () => {
+  const executeExportPDF = useCallback(async (baseName, creatorName) => {
     if (!canvasRef.current || exportLockRef.current) return
 
     const platform = platforms.find((p) => p.id === state.platform)
-    if (!platform) return
+    if (!platform) {
+      addToast('Unknown export size. Pick a platform and try again.', { type: 'error' })
+      return
+    }
 
     exportLockRef.current = true
     updateExporting(true)
@@ -298,18 +396,12 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       // Approach: buildPdfDocumentTitle from export date, platform config, and page-0 header text;
       //   PDFDocument.create({ updateMetadata: false }) skips pdf-lib Creator/Producer defaults;
       //   setCreationDate/setModificationDate preserve useful timestamps without branding.
-      const pageSlice = getPageDesignSlice(state, 0)
-      const platformGroup = findPlatformGroup(platform.id)
-      const baseName = buildExportBaseName({
-        platform,
-        formatCountInGroup: platformGroup.formats.length,
-        pageSlice,
-      })
       const pdfDoc = await PDFDocument.create({ updateMetadata: false })
       const pdfNow = new Date()
       pdfDoc.setCreationDate(pdfNow)
       pdfDoc.setModificationDate(pdfNow)
       pdfDoc.setTitle(baseName)
+      applyPdfCreatorMetadata(pdfDoc, creatorName)
 
       for (let i = 0; i < pageImages.length; i++) {
         const { data, format } = pageImages[i]
@@ -349,12 +441,9 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
     }
   }, [canvasRef, state, pageCount, onSetActivePage, updateExporting, pdfQuality, addToast, cancelledRef, activeFontIds])
 
-  const handleExportMultiple = useCallback(async () => {
+  const executeExportMultiple = useCallback(async (zipBaseName, creatorName) => {
     if (!canvasRef.current || exportLockRef.current) return
-    if (selectedPlatforms.size === 0) {
-      addToast('Select at least one platform to export.', { type: 'warning' })
-      return
-    }
+    if (selectedPlatforms.size === 0) return
 
     exportLockRef.current = true
     updateExporting(true)
@@ -367,7 +456,7 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
     debugLog('export', 'multi-start', { format: exportFormat, platformCount: platformsToExport.length })
 
     const pageSlice = getPageDesignSlice(state, 0)
-    const zipBaseName = buildMultiPlatformZipBaseName({ pageSlice })
+    const exportDate = new Date()
 
     try {
       const failed = []
@@ -382,7 +471,7 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
           const restoreTransform = setFullScale(canvasRef.current)
           await waitForPaint()
 
-          const blob = await captureAsBlob(canvasRef.current, platform.width, platform.height, exportFormat, activeFontIds)
+          let blob = await captureAsBlob(canvasRef.current, platform.width, platform.height, exportFormat, activeFontIds)
           restoreTransform()
 
           const platformGroup = findPlatformGroup(platform.id)
@@ -391,6 +480,7 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
             formatCountInGroup: platformGroup.formats.length,
             pageSlice,
           })
+          blob = await tagImageExportBlob(blob, fileBaseName, { exportDate, creatorName })
           zip.file(buildExportFilename(fileBaseName, ext), blob)
         } catch (err) {
           failed.push(platform.name)
@@ -424,7 +514,46 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       setExportOp(null)
       exportLockRef.current = false
     }
-  }, [canvasRef, state, exportFormat, ext, onPlatformChange, updateExporting, selectedPlatforms, addToast, activeFontIds])
+  }, [canvasRef, state, exportFormat, ext, onPlatformChange, updateExporting, selectedPlatforms, addToast, activeFontIds, tagImageExportBlob])
+
+  const handleExportConfirmed = useCallback(({ kind, baseName, creatorName }) => {
+    setExportConfirm(null)
+
+    const trimmedCreator = String(creatorName ?? '').trim()
+    if (trimmedCreator !== String(state.creatorName ?? '').trim()) {
+      onCreatorNameChange?.(trimmedCreator)
+    }
+
+    if (!kind) {
+      addToast('Export could not start. Please try again.', { type: 'error' })
+      return
+    }
+
+    switch (kind) {
+      case 'single':
+        executeExportSingle(baseName, trimmedCreator)
+        break
+      case 'allPages':
+        executeExportAllPages(baseName, trimmedCreator)
+        break
+      case 'pdf':
+        executeExportPDF(baseName, trimmedCreator)
+        break
+      case 'multi':
+        executeExportMultiple(baseName, trimmedCreator)
+        break
+      default:
+        break
+    }
+  }, [
+    addToast,
+    state.creatorName,
+    onCreatorNameChange,
+    executeExportSingle,
+    executeExportAllPages,
+    executeExportPDF,
+    executeExportMultiple,
+  ])
 
   return (
     <div className="space-y-3">
@@ -463,8 +592,9 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
 
       {/* Primary action: Download current */}
       <button
-        onClick={handleExportSingle}
+        onClick={() => openExportConfirm('single')}
         disabled={isExporting}
+        data-exporting={isExporting ? 'true' : 'false'}
         className="btn btn-primary w-full"
       >
         {exportOp === 'single' ? 'Exporting...' : `Download (.${ext})`}
@@ -490,7 +620,7 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
           {/* Download all pages as ZIP */}
           {pageCount > 1 && (
             <button
-              onClick={handleExportAllPages}
+              onClick={() => openExportConfirm('allPages')}
               disabled={isExporting}
               className="btn btn-ghost btn-sm w-full text-success"
             >
@@ -504,7 +634,7 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
           <div className="space-y-1.5">
             <div className="flex w-full rounded-lg overflow-hidden">
               <button
-                onClick={handleExportPDF}
+                onClick={() => openExportConfirm('pdf')}
                 disabled={isExporting}
                 className="btn btn-ghost btn-sm flex-1 text-warning"
               >
@@ -606,7 +736,7 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
               </div>
 
               <button
-                onClick={handleExportMultiple}
+                onClick={() => openExportConfirm('multi')}
                 disabled={isExporting || selectedPlatforms.size === 0}
                 className="btn btn-primary btn-sm w-full"
               >
@@ -620,6 +750,23 @@ export default memo(function ExportButtons({ canvasRef, state, onPlatformChange,
       )}
 
       {/* Progress bar - always visible when active */}
+      <ExportConfirmModal
+        isOpen={exportConfirm != null}
+        onClose={() => setExportConfirm(null)}
+        onConfirm={(payload) =>
+          handleExportConfirmed({
+            ...payload,
+            kind: payload.kind ?? exportConfirm?.kind,
+          })
+        }
+        defaultBaseName={exportConfirm?.defaultBaseName ?? ''}
+        extension={exportConfirm?.extension ?? ext}
+        creatorName={state.creatorName ?? ''}
+        exportKind={exportConfirm?.kind}
+        title={exportConfirm?.title ?? 'Download file'}
+        innerFilesNote={exportConfirm?.innerFilesNote ?? ''}
+      />
+
       {exportProgress && (
         <div className="space-y-2">
           {/* Requirement: Visual export progress feedback.

@@ -300,11 +300,19 @@ export default defineConfig({
     //     chunk for users.
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom'],
-          'vendor-pdf': ['pdf-lib'],
-          'vendor-export': ['html-to-image', 'jszip', 'file-saver'],
-          'vendor-text': ['marked', 'dompurify'],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (/node_modules\/(react-dom|react)\//.test(id)) return 'vendor-react'
+          if (id.includes('pdf-lib')) return 'vendor-pdf'
+          if (
+            id.includes('html-to-image')
+            || id.includes('jszip')
+            || id.includes('file-saver')
+          ) return 'vendor-export'
+          if (id.includes('marked') || id.includes('dompurify')) return 'vendor-text'
+          // image-metadata libs stay in the lazy embed chunk — isolating them here
+          // made Vite modulepreload the chunk at startup before Buffer is defined.
+          return undefined
         },
       },
     },

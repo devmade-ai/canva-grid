@@ -68,6 +68,8 @@ describe('Export naming helpers', () => {
     buildExportFilename,
     buildMultiPlatformZipBaseName,
     getPageDesignSlice,
+    applyPdfCreatorMetadata,
+    resolveExportBaseName,
   } = helpers || {}
 
   test('formatPdfExportDateYYMMDD uses local calendar YYMMDD', () => {
@@ -193,6 +195,28 @@ describe('Export naming helpers', () => {
     expect(slice.text[0].title.content).toBe('Active')
   })
 
+  test('applyPdfCreatorMetadata sets author and creator when name is present', async () => {
+    if (!applyPdfCreatorMetadata) return
+    const pdfDoc = await PDFDocument.create({ updateMetadata: false })
+    applyPdfCreatorMetadata(pdfDoc, '  Acme Studio  ')
+    pdfDoc.addPage([100, 100])
+    const loaded = await PDFDocument.load(await pdfDoc.save(), { updateMetadata: false })
+    expect(loaded.getAuthor()).toBe('Acme Studio')
+    expect(loaded.getCreator()).toBe('Acme Studio')
+    expect(loaded.getProducer()).toBeUndefined()
+  })
+
+  test('applyPdfCreatorMetadata skips author/creator when name is empty', async () => {
+    if (!applyPdfCreatorMetadata) return
+    const pdfDoc = await PDFDocument.create({ updateMetadata: false })
+    applyPdfCreatorMetadata(pdfDoc, '   ')
+    pdfDoc.addPage([100, 100])
+    const loaded = await PDFDocument.load(await pdfDoc.save(), { updateMetadata: false })
+    expect(loaded.getAuthor()).toBeUndefined()
+    expect(loaded.getCreator()).toBeUndefined()
+    expect(loaded.getProducer()).toBeUndefined()
+  })
+
   test('PDF metadata round-trip: custom title, no creator/producer branding', async () => {
     if (!buildPdfDocumentTitle) return
     const pdfTitle = buildPdfDocumentTitle({
@@ -220,5 +244,15 @@ describe('Export naming helpers', () => {
     expect(loaded.getCreator()).toBeUndefined()
     expect(loaded.getProducer()).toBeUndefined()
     expect(loaded.getCreationDate()).toBeTruthy()
+  })
+
+  test('resolveExportBaseName prefers sanitized user input', () => {
+    if (!resolveExportBaseName) return
+    expect(resolveExportBaseName('My  design', '261203 - Instagram - Hello')).toBe('My design')
+  })
+
+  test('resolveExportBaseName falls back when user clears input', () => {
+    if (!resolveExportBaseName) return
+    expect(resolveExportBaseName('   ', '261203 - Instagram - Hello')).toBe('261203 - Instagram - Hello')
   })
 })

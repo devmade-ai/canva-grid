@@ -50,6 +50,10 @@ describeDist('Bundle layout — dist-level (run `vite build` first)', () => {
     expect(findChunk(prefix)).toBeDefined()
   })
 
+  test('lazy image metadata embed chunk is present (not app vendor preload)', () => {
+    expect(listChunks().some((f) => f.startsWith('embed-'))).toBe(true)
+  })
+
   test(`app index chunk stays under ${APP_CHUNK_MAX_KB}KB (cache-invalidation tripwire)`, () => {
     const indexChunk = findChunk('index')
     expect(indexChunk).toBeDefined()

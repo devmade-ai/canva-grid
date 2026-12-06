@@ -5,6 +5,13 @@ import { toCanvas } from 'html-to-image'
 import { getEmbeddedFontCSS } from './fontEmbed'
 import { debugLog } from './debugLog'
 import { getCellInfo } from './cellUtils'
+import {
+  FILENAME_UNSAFE_CHARS,
+  sanitizeExportFilename,
+  resolveExportBaseName,
+} from './exportFilenameUtils.js'
+
+export { sanitizeExportFilename, resolveExportBaseName }
 
 // Bridge fontEmbed's per-weight / per-font warning callback to the structured
 // debug log. Silent degradation in the field is what produced the original
@@ -53,7 +60,6 @@ export function getTimestamp() {
 //   - PDF title only: Rejected — download names should match document title
 
 const EXPORT_HEADER_MAX_LEN = 60
-const FILENAME_UNSAFE_CHARS = /[\\/:*?"<>|]/g
 const STRUCTURED_HEADER_ELEMENTS = ['title', 'bodyHeading']
 
 /** Local calendar date as YYMMDD (no separators). */
@@ -62,15 +68,6 @@ export function formatPdfExportDateYYMMDD(date = new Date()) {
   const mm = String(date.getMonth() + 1).padStart(2, '0')
   const dd = String(date.getDate()).padStart(2, '0')
   return `${yy}${mm}${dd}`
-}
-
-/** Remove characters illegal on Windows / macOS / iOS / Android downloads. */
-export function sanitizeExportFilename(name) {
-  return String(name || '')
-    .replace(FILENAME_UNSAFE_CHARS, '')
-    .replace(/\s+/g, ' ')
-    .replace(/[.\s]+$/g, '')
-    .trim()
 }
 
 /** Display name segment: trim, drop unsafe chars, collapse whitespace to single hyphens. */
@@ -225,6 +222,26 @@ export function buildMultiPlatformZipBaseName({ date = new Date(), pageSlice }) 
   const headerSegment = extractFirstPageHeaderText(pageSlice)
   if (headerSegment) segments.push(headerSegment)
   return sanitizeExportFilename(segments.join(' - '))
+}
+
+/**
+ * Optional PDF Author/Creator from design's "Created by" field.
+ * Empty/whitespace leaves metadata unset (no app or pdf-lib branding when combined with updateMetadata: false).
+ */
+export function applyPdfCreatorMetadata(pdfDoc, creatorName) {
+  const trimmed = String(creatorName ?? '').trim()
+  if (!trimmed) return
+  pdfDoc.setAuthor(trimmed)
+  pdfDoc.setCreator(trimmed)
+}
+
+/** Metadata title stem — matches download filename without extension (includes ` - pN` when set). */
+export function buildExportMetadataTitle(baseName, { pageNumber } = {}) {
+  let name = sanitizeExportFilename(baseName)
+  if (pageNumber != null && pageNumber >= 1) {
+    name = sanitizeExportFilename(`${name} - p${pageNumber}`)
+  }
+  return name
 }
 
 /** Full download filename from base + extension, optional multi-page suffix (` - p1`). */
