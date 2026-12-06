@@ -68,13 +68,14 @@ export default function ExportConfirmModal({
     >
       <div
         ref={modalBoxRef}
-        className="modal-box max-w-md w-[calc(100%-2rem)] flex flex-col max-h-[min(80vh,100dvh-env(safe-area-inset-top)-1rem)] min-w-0 overflow-y-auto"
+        className="modal-box max-w-md w-[calc(100%-2rem)] flex flex-col max-h-[min(85dvh,calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-0.5rem))] min-w-0 p-4 sm:p-6"
       >
-        <h3 id="export-confirm-title" className="text-lg font-semibold text-base-content mb-4">
-          {title}
-        </h3>
+        <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-1 gap-4">
+          <h3 id="export-confirm-title" className="text-lg font-semibold text-base-content shrink-0">
+            {title}
+          </h3>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-0.5">
           <div className="space-y-2">
             <label htmlFor="export-confirm-filename" className="block text-xs font-medium text-base-content/70">
               File name
@@ -117,12 +118,13 @@ export default function ExportConfirmModal({
           {innerFilesNote ? (
             <p className="text-xs text-base-content/60 leading-snug">{innerFilesNote}</p>
           ) : null}
+          </div>
 
-          <div className="modal-action mt-2 pt-2 sm:justify-end gap-2">
-            <button type="button" className="btn btn-ghost" onClick={requestClose}>
+          <div className="modal-action mt-0 pt-3 shrink-0 border-t border-base-300 sm:justify-end gap-2 bg-base-100">
+            <button type="button" className="btn btn-ghost min-h-11" onClick={requestClose}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary min-h-11">
               Download
             </button>
           </div>
