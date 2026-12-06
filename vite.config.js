@@ -6,6 +6,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import { SEO_LANDING_HTML } from './src/seo/landingContent'
 
 // Requirement: PWA icon cache busting across HTTP, CDN, Workbox precache, and
@@ -110,8 +111,25 @@ function seoLandingHtml() {
 }
 
 // https://vite.dev/config/
+// Requirement: image metadata libs (node-webpmux, png-chunk-itxt) expect Node Buffer/zlib/fs/path in prod bundles.
+// Approach: vite-plugin-node-polyfills for Buffer+zlib; fs/path aliased to empty stubs (browser uses buffers only).
+// Alternatives:
+//   - Hand-rolled WebP RIFF writer: Rejected — review / embed.js policy
 export default defineConfig({
+  resolve: {
+    alias: {
+      fs: resolve(__dirname, 'src/shims/node-fs-stub.js'),
+      path: resolve(__dirname, 'src/shims/node-path-stub.js'),
+    },
+  },
   plugins: [
+    nodePolyfills({
+      include: ['buffer', 'zlib'],
+      globals: {
+        Buffer: true,
+        global: true,
+      },
+    }),
     tailwindcss(),
     react(),
     seoLandingHtml(),
@@ -300,11 +318,19 @@ export default defineConfig({
     //     chunk for users.
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom'],
-          'vendor-pdf': ['pdf-lib'],
-          'vendor-export': ['html-to-image', 'jszip', 'file-saver'],
-          'vendor-text': ['marked', 'dompurify'],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (/node_modules\/(react-dom|react)\//.test(id)) return 'vendor-react'
+          if (id.includes('pdf-lib')) return 'vendor-pdf'
+          if (
+            id.includes('html-to-image')
+            || id.includes('jszip')
+            || id.includes('file-saver')
+          ) return 'vendor-export'
+          if (id.includes('marked') || id.includes('dompurify')) return 'vendor-text'
+          // image-metadata libs stay in the lazy embed chunk — isolating them here
+          // made Vite modulepreload the chunk at startup before Buffer is defined.
+          return undefined
         },
       },
     },

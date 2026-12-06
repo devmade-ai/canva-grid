@@ -240,6 +240,20 @@ dialog.modal {
   padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
 
+/* Requirement: modal-box with explicit width must stay centered on narrow viewports (360px audits).
+   modal-bottom uses place-items: end; a narrowed box must still center horizontally. */
+dialog.modal .modal-box {
+  margin-inline: auto;
+  justify-self: center;
+  width: min(100% - 2rem, var(--container-md, 28rem));
+  max-width: min(100% - 2rem, var(--container-md, 28rem));
+}
+
+dialog.modal.modal-bottom .modal-box {
+  justify-self: center;
+  align-self: end;
+}
+
 /* Print-friendly output (Ctrl+P). canva-grid uses pdf-lib for export,
    but this prevents garbage output if a user prints the page directly.
    Pattern: gp-props Implementation Patterns → Download as PDF. */

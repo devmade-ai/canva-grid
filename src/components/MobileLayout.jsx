@@ -106,6 +106,7 @@ export default function MobileLayout({
   // Platform / export
   setPlatform,
   setExportFormat,
+  setCreatorName,
   // Undo/redo
   undo,
   redo,
@@ -304,7 +305,7 @@ export default function MobileLayout({
         {activeSection === 'export' ? (
           <ExportButtons
             canvasRef={canvasRef} state={state} onPlatformChange={setPlatform} onExportFormatChange={setExportFormat}
-            onExportingChange={setIsExporting} cancelExportRef={cancelExportRef} pageCount={pageCount} onSetActivePage={setActivePage}
+            onExportingChange={setIsExporting} onCreatorNameChange={setCreatorName} cancelExportRef={cancelExportRef} pageCount={pageCount} onSetActivePage={setActivePage}
           />
         ) : tabContent}
       </BottomSheet>

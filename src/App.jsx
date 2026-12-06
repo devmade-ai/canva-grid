@@ -194,7 +194,7 @@ function App() {
   const {
     state,
     addImage, removeImage, updateImage, updateImageFilters, updateImagePosition, updateImageOverlay, setCellImage,
-    setLogo, setLogoPosition, setLogoSize,
+    setLogo, setLogoPosition, setLogoSize, setCreatorName,
     setText, setLayout, setTheme, setThemePreset, setThemeVariant, setFonts,
     setPadding, setFrame,
     setPlatform, setExportFormat,
@@ -480,6 +480,8 @@ function App() {
             onLogoPositionChange={setLogoPosition}
             logoSize={state.logoSize}
             onLogoSizeChange={setLogoSize}
+            creatorName={state.creatorName ?? ''}
+            onCreatorNameChange={setCreatorName}
             layout={state.layout}
             platform={state.platform}
             theme={state.theme}
@@ -552,12 +554,12 @@ function App() {
   ), [activeSection, safeSelectedCell,
       // Specific state slices (not `state` itself, which is a new object every render)
       state.activeStylePreset, state.layout, state.platform, state.theme, state.images, state.cellImages,
-      state.logo, state.logoPosition, state.logoSize, state.text, state.fonts, state.padding, state.frame,
+      state.logo, state.logoPosition, state.logoSize, state.creatorName, state.text, state.fonts, state.padding, state.frame,
       state.textMode, state.freeformText, state.activePage,
       // Callbacks (stable refs from useAdState)
       applyStylePreset, applyLayoutPreset, setTheme, setThemePreset, setThemeVariant,
       addImage, removeImage, updateImage, updateImageFilters, updateImagePosition, updateImageOverlay, setCellImage,
-      setLogo, setLogoPosition, setLogoSize, setText, setLayout, setFonts, setPadding, setFrame,
+      setLogo, setLogoPosition, setLogoSize, setCreatorName, setText, setLayout, setFonts, setPadding, setFrame,
       setTextMode, addFreeformBlock, updateFreeformBlock, removeFreeformBlock, moveFreeformBlock, setSelectedCell, loadAllFonts,
       // Platform conditional (isMobile determines whether TemplatesTab gets platform change handler)
       isMobile, setPlatform, imageAspectRatio,
@@ -629,6 +631,7 @@ function App() {
         getPageState={getPageState}
         setPlatform={setPlatform}
         setExportFormat={setExportFormat}
+        setCreatorName={setCreatorName}
         undo={undo}
         redo={redo}
         canUndo={canUndo}
@@ -692,6 +695,7 @@ function App() {
       getPageState={getPageState}
       setPlatform={setPlatform}
       setExportFormat={setExportFormat}
+      setCreatorName={setCreatorName}
       undo={undo}
       redo={redo}
       canUndo={canUndo}

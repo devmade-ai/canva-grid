@@ -12,6 +12,7 @@ export async function newPreparedContext(browser, { width, height, mobile = fals
     viewport: { width, height },
     isMobile: mobile,
     hasTouch: mobile,
+    acceptDownloads: true,
   })
   await context.addInitScript(() => {
     const stub = {
@@ -31,6 +32,36 @@ export async function newPreparedContext(browser, { width, height, mobile = fals
     }
   })
   return context
+}
+
+/** Capture file-saver output when Chromium does not emit a download event (headless). */
+export async function installExportBlobCapture(page) {
+  await page.addInitScript(() => {
+    window.__e2eExportCapture = { filenames: [], lastBlob: null, lastName: null }
+    const origCreateObjectURL = URL.createObjectURL.bind(URL)
+    URL.createObjectURL = (blob) => {
+      window.__e2eExportCapture.lastBlob = blob
+      return origCreateObjectURL(blob)
+    }
+  })
+}
+
+export async function readCapturedExportPng(page) {
+  return page.evaluate(async () => {
+    const blob = window.__e2eExportCapture?.lastBlob
+    if (!blob) return null
+    const ab = await blob.arrayBuffer()
+    const bytes = new Uint8Array(ab)
+    let binary = ''
+    const chunk = 0x8000
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
+    }
+    return {
+      filename: window.__e2eExportCapture.lastName || window.__e2eExportCapture.filenames.at(-1) || null,
+      base64: btoa(binary),
+    }
+  })
 }
 
 /**

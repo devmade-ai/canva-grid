@@ -380,7 +380,7 @@ Run these tests after making changes to ensure nothing is broken.
 |------|--------|-------|----------|
 | 1 | Select a platform | Platform selector | Platform selected |
 | 2 | Select format (PNG/JPG/WebP) | File Format buttons | Format highlighted |
-| 3 | Click "Download Current" | Export buttons | File downloads with timestamp filename |
+| 3 | Click "Download Current" | Export buttons | File downloads as `YYMMDD - Platform-Subtype - header_text.ext` (header segment omitted when empty) |
 | 4 | Open downloaded file | File system | Image matches preview, correct dimensions, correct format |
 
 ### E3: Multi-Platform Download
@@ -464,7 +464,7 @@ pre-fetches CSS + woff2 over CORS and passes them to html-to-image as
 | 3 | Pick a visually-distinct body font (e.g. **Lora** or **Merriweather**) | Style → Fonts → Body | Canvas updates immediately, body renders in chosen font |
 | 4 | Add visible title + body text via Content tab | Content → Title / Body | Both texts appear on canvas |
 | 5 | Open Export tab (mobile) or Export panel (desktop) | Export | Single Download visible |
-| 6 | Format: PNG. Click Single Download | Export | File saved with timestamp prefix |
+| 6 | Format: PNG. Click Single Download | Export | File saved as `YYMMDD - Platform-Subtype - header_text.png` |
 | 7 | Open the downloaded PNG | File browser / Preview | Title text renders in the chosen Title font (not Times/Arial); body text renders in the chosen Body font |
 | 8 | Repeat for JPG and WebP | Format selector → Single Download | Same — chosen fonts visible in each format |
 | 9 | Reload the page with `?dbg=1` on the URL, then open DebugPill → Log tab | Floating debug button (hidden without `?dbg=1`) | No `font-embed-warning` entries; no `console`-source errors mentioning `cssRules`, `Failed to fetch` for `fonts.googleapis.com`, or `Error inlining remote css` |

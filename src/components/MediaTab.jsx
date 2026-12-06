@@ -148,6 +148,8 @@ export default memo(function MediaTab({
   onLogoPositionChange,
   logoSize,
   onLogoSizeChange,
+  creatorName = '',
+  onCreatorNameChange,
   // Layout props
   layout,
   platform,
@@ -810,6 +812,7 @@ export default memo(function MediaTab({
       {/* Logo Section */}
       {onLogoChange && (
         <CollapsibleSection title="Logo" defaultExpanded={false}>
+          <div className="space-y-4">
           {!logo ? (
             <div
               className="border-2 border-dashed border-base-300 rounded-xl p-4 text-center cursor-pointer hover:border-primary hover:bg-primary/10 transition-all"
@@ -902,6 +905,26 @@ export default memo(function MediaTab({
               </div>
             </div>
           )}
+
+          {/* Always visible — independent of whether a logo image is uploaded */}
+          {onCreatorNameChange && (
+            <div className="space-y-2 pt-4 border-t border-base-300">
+              <label htmlFor="media-creator-name" className="block text-xs font-medium text-base-content/70">
+                Created by
+              </label>
+              <input
+                id="media-creator-name"
+                type="text"
+                value={creatorName}
+                onChange={(e) => onCreatorNameChange(e.target.value)}
+                placeholder="Your name or brand (optional)"
+                maxLength={100}
+                className="input input-bordered input-sm w-full"
+                autoComplete="name"
+              />
+            </div>
+          )}
+          </div>
         </CollapsibleSection>
       )}
     </div>

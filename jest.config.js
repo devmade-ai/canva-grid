@@ -7,6 +7,7 @@ export default {
     'SaveLoadModal.load-row-keydown.test.js',
     'useDialogSync.persist.test.js',
     'useDialogSync.focus-restore.test.js',
+    'ExportConfirmModal.dialog.test.js',
   ],
   transform: {},
   moduleNameMapper: {
