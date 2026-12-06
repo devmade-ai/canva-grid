@@ -1,0 +1,17 @@
+/* Export confirm only: equal side margins on narrow portrait; sm+ vertically centered (DaisyUI sm:modal-middle). */
+dialog.export-confirm-modal .modal-box {
+  margin-inline: auto;
+  justify-self: center;
+  width: min(100% - 2rem, var(--container-md, 28rem));
+  max-width: min(100% - 2rem, var(--container-md, 28rem));
+}
+
+dialog.export-confirm-modal.modal-bottom .modal-box {
+  align-self: end;
+}
+
+@media (min-width: 640px) {
+  dialog.export-confirm-modal.modal-bottom .modal-box {
+    align-self: center;
+  }
+}
