@@ -679,6 +679,7 @@ export default memo(function ExportButtons({
       </div>
 
       <div
+        data-export-secondary
         className={`export-buttons-secondary min-h-0 space-y-3 border-t border-base-200 pt-2 export-short-landscape:min-w-0 export-short-landscape:pb-1 ${
           showMoreOptions
             ? 'export-short-landscape:flex-1 export-short-landscape:overflow-y-auto export-short-landscape:overscroll-contain'

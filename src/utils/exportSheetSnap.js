@@ -13,6 +13,11 @@ import {
 /** Rounding slack when converting measured export chrome px → snap vh (fit-content snap). */
 export const SNAP_FIT_SLACK_PX = 14
 
+/** `--nav-height` fallback: MobileNav dock row (3.5rem) when the shell variable is unset. */
+export const FALLBACK_SHELL_NAV_HEIGHT_REM = 3.5
+/** `--safe-bottom` fallback: no extra inset when the safe-area variable is unset. */
+export const FALLBACK_SHELL_SAFE_BOTTOM_REM = 0
+
 /**
  * Read a length from a CSS custom property on `:root`.
  * Supported: unitless (px), `px`, `rem`.
@@ -55,9 +60,17 @@ export function remPx() {
   return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
 }
 
+export function shellNavHeightPx() {
+  return readCssLengthPx('--nav-height', FALLBACK_SHELL_NAV_HEIGHT_REM)
+}
+
+export function shellSafeBottomPx() {
+  return readCssLengthPx('--safe-bottom', FALLBACK_SHELL_SAFE_BOTTOM_REM)
+}
+
 /** BottomSheet scroller `pb-4` (1rem) — padding below export root in fit scroll mode. */
 export function bottomSheetScrollerPaddingPx() {
-  const scroller = document.querySelector('[aria-label="Tab controls"] > div')
+  const scroller = document.querySelector('[data-sheet-scroller]')
   if (scroller) {
     const pb = parseFloat(getComputedStyle(scroller).paddingBottom)
     if (Number.isFinite(pb) && pb > 0) return pb
@@ -80,8 +93,7 @@ export function sheetTopPxForExportSnap(snapVh) {
 
 function estimateMainBottomPx() {
   if (typeof window === 'undefined') return 0
-  const dock = readCssLengthPx('--nav-height', 3.5) + readCssLengthPx('--safe-bottom', 0)
-  return window.innerHeight - dock
+  return window.innerHeight - shellNavHeightPx() - shellSafeBottomPx()
 }
 
 /** Pixels of <main> covered when the sheet is at snapVh (matches measured overlay). */
@@ -109,10 +121,9 @@ export function measureExportCollapsedScrollerNeedPx(exportRoot, { moreOpen = fa
   }
   const primary = exportRoot.querySelector('.export-buttons-primary')
   const toggle = exportRoot.querySelector('.export-more-toggle')
-  const dockPad =
-    readCssLengthPx('--nav-height', 3.5) + readCssLengthPx('--safe-bottom', 0)
+  const dockPad = shellNavHeightPx() + shellSafeBottomPx()
   if (primary && toggle) {
-    const secondary = toggle.closest('.export-buttons-secondary')
+    const secondary = exportRoot.querySelector('[data-export-secondary]')
     let secondaryChromePx = 0
     if (secondary) {
       const st = getComputedStyle(secondary)

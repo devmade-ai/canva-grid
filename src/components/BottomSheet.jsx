@@ -281,6 +281,7 @@ export default function BottomSheet({
       {/* Scrollable content — max-height constrained to visible snap area */}
       <div
         ref={contentRef}
+        data-sheet-scroller
         className={
           fitContent
             ? 'overscroll-contain px-4 pb-4'

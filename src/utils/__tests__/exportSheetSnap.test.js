@@ -8,6 +8,10 @@ import {
   measureExportCollapsedScrollerNeedPx,
   snapVhForExportContentPx,
   SNAP_FIT_SLACK_PX,
+  FALLBACK_SHELL_NAV_HEIGHT_REM,
+  FALLBACK_SHELL_SAFE_BOTTOM_REM,
+  shellNavHeightPx,
+  shellSafeBottomPx,
 } from '../exportSheetSnap.js'
 
 function setRootStyle(vars = {}, fontSizePx = 16) {
@@ -44,7 +48,13 @@ describe('exportSheetSnap', () => {
 
     test('uses fallback when variable is missing', () => {
       setRootStyle({ '--nav-height': '' })
-      expect(readCssLengthPx('--nav-height', 3.5)).toBe(56)
+      expect(readCssLengthPx('--nav-height', FALLBACK_SHELL_NAV_HEIGHT_REM)).toBe(56)
+    })
+
+    test('shell nav and safe-bottom use named fallbacks when vars are missing', () => {
+      setRootStyle({ '--nav-height': '', '--safe-bottom': '' })
+      expect(shellNavHeightPx()).toBe(FALLBACK_SHELL_NAV_HEIGHT_REM * remPx())
+      expect(shellSafeBottomPx()).toBe(FALLBACK_SHELL_SAFE_BOTTOM_REM * remPx())
     })
 
     test('rejects vh and calc() with fallback', () => {
@@ -82,6 +92,7 @@ describe('exportSheetSnap', () => {
       root.appendChild(primary)
 
       const secondary = document.createElement('div')
+      secondary.setAttribute('data-export-secondary', '')
       secondary.className = 'export-buttons-secondary border-t pt-2'
       secondary.style.paddingTop = '8px'
       secondary.style.borderTopWidth = '1px'
