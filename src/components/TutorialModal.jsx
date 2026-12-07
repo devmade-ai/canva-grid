@@ -1,5 +1,5 @@
 // Requirement: In-app help walkthrough for new users.
-// Approach: DaisyUI modal (native <dialog>) with step navigation and dot indicators.
+// Approach: DaisyUI modal (native <dialog>) with step navigation and progress bar.
 // Alternatives:
 //   - Hand-rolled fixed overlay + backdrop-blur: Replaced — <dialog> provides
 //     native focus trapping, Escape handling, and ::backdrop pseudo-element.
@@ -228,6 +228,7 @@ export default memo(function TutorialModal({ isOpen, onClose }) {
   })
 
   const step = tutorialSteps[currentStep]
+  const stepCount = tutorialSteps.length
   const isFirst = currentStep === 0
   const isLast = currentStep === tutorialSteps.length - 1
 
@@ -260,32 +261,27 @@ export default memo(function TutorialModal({ isOpen, onClose }) {
           {step?.content}
         </div>
 
-        {/* Footer: dots on their own row so 8 steps stay one line at 320–360px */}
-        <div className="mt-4 flex flex-col gap-3 shrink-0">
-          <div
-            className="flex flex-nowrap justify-center gap-0.5 min-w-0 px-1"
-            role="tablist"
-            aria-label="Tutorial steps"
-          >
-            {tutorialSteps.map((_, index) => (
-              <button
-                key={index}
-                type="button"
-                role="tab"
-                aria-selected={index === currentStep}
-                onClick={() => setCurrentStep(index)}
-                className="btn btn-ghost btn-circle min-h-8 min-w-8 h-8 w-8 p-0 shrink-0"
-                title={tutorialSteps[index].title}
-                aria-label={`Step ${index + 1}: ${tutorialSteps[index].title}`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`rounded-full size-1.5 sm:size-2 ${
-                    index === currentStep ? 'bg-primary' : 'bg-base-300'
-                  }`}
-                />
-              </button>
-            ))}
+        {/* Requirement: Step indicator fits narrow modals without clipping.
+            Approach: DaisyUI progress + “Step X of N” (8 steps — dots overflow at 320px).
+            Alternatives:
+              - Per-step dot buttons: Rejected — min 44px targets clip outside modal padding.
+              - DaisyUI steps component: Rejected — min-width 4rem per step forces horizontal scroll. */}
+        <div className="mt-4 flex flex-col gap-3 shrink-0 w-full min-w-0">
+          <div className="w-full min-w-0 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs text-base-content/70">
+              <span id="tutorial-step-status">
+                Step {currentStep + 1} of {stepCount}
+              </span>
+              <span className="truncate text-end" title={step?.title}>
+                {step?.title}
+              </span>
+            </div>
+            <progress
+              className="progress progress-primary w-full"
+              value={currentStep + 1}
+              max={stepCount}
+              aria-labelledby="tutorial-step-status"
+            />
           </div>
 
           <div className="modal-action mt-0 justify-end gap-2">
