@@ -15,10 +15,14 @@ import { useRef, useEffect, useCallback } from 'react'
 //   - Third-party library (react-spring, framer-motion): Rejected — adds
 //     bundle weight for a simple gesture.
 
-export const SNAP_CLOSED = 0
-export const SNAP_HALF = 45
-export const SNAP_FULL = 80
-export const SNAP_EXPORT_SHORT_EXPANDED = SNAP_FULL
+export {
+  SNAP_CLOSED,
+  SNAP_HALF,
+  SNAP_FULL,
+  SNAP_EXPORT_SHORT_EXPANDED,
+  SHEET_CAP_REM,
+} from './bottomSheetConstants.js'
+import { SNAP_CLOSED, SNAP_FULL, SNAP_HALF, SHEET_CAP_REM } from './bottomSheetConstants.js'
 
 // Easing curve for snap animations — extracted for consistency.
 const SHEET_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)'
@@ -55,8 +59,6 @@ const HANDLE_AND_NAV_REM = 6.25 // 2.75rem handle + 3.5rem dock
 // that cap is shorter than 80vh, so a half snap reveals less than 45vh.
 // The scroller has to use the same cap or it runs under the dock (measured
 // 18px on 844×390).
-const SHEET_CAP_REM = 6
-
 export default function BottomSheet({
   isOpen,
   onClose,

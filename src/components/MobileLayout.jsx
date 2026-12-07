@@ -170,12 +170,6 @@ export default function MobileLayout({
   const [isShortLandscape, setIsShortLandscape] = useState(false)
   const [exportMoreOpen, setExportMoreOpen] = useState(false)
   const [exportCollapsedSnapVh, setExportCollapsedSnapVh] = useState(SNAP_HALF)
-  const resolveExportMoreOpen = useCallback((fallback = exportMoreOpen) => {
-    if (activeSection !== 'export') return false
-    const toggle = document.querySelector('.export-more-toggle')
-    if (toggle && (toggle.textContent || '').includes('Fewer')) return true
-    return fallback
-  }, [activeSection, exportMoreOpen])
   const handleExportCollapsedHeight = useCallback(({ exportScrollerNeedPx, handlePx }) => {
     setExportCollapsedSnapVh(snapVhForExportContentPx(exportScrollerNeedPx, handlePx))
   }, [])
@@ -195,10 +189,9 @@ export default function MobileLayout({
     }
   }, [activeSection])
   useEffect(() => {
-    const moreOpen = resolveExportMoreOpen()
     onExportSheetPreviewContextChange?.({
       shortLandscape: exportShortLandscapeSheet,
-      moreOpen,
+      moreOpen: exportMoreOpen,
       collapsedSnapVh: exportShortLandscapeSheet ? exportCollapsedSnapVh : null,
     })
   }, [
@@ -206,14 +199,11 @@ export default function MobileLayout({
     exportMoreOpen,
     exportCollapsedSnapVh,
     onExportSheetPreviewContextChange,
-    resolveExportMoreOpen,
-    isShortLandscape,
   ])
   useEffect(() => {
     if (!exportShortLandscapeSheet) return
-    const moreOpen = resolveExportMoreOpen()
-    setSheetSnap(moreOpen ? SNAP_EXPORT_SHORT_EXPANDED : exportCollapsedSnapVh)
-  }, [exportShortLandscapeSheet, exportMoreOpen, exportCollapsedSnapVh, setSheetSnap, resolveExportMoreOpen, isShortLandscape])
+    setSheetSnap(exportMoreOpen ? SNAP_EXPORT_SHORT_EXPANDED : exportCollapsedSnapVh)
+  }, [exportShortLandscapeSheet, exportMoreOpen, exportCollapsedSnapVh, setSheetSnap])
 
   // Requirement: Collapsed snap for preview floor must exist before first collapsed frame (rotate while expanded).
   useEffect(() => {
@@ -222,15 +212,14 @@ export default function MobileLayout({
       const root = document.querySelector('.export-buttons-root')
       const handle = document.querySelector('[data-sheet-handle]')
       if (!root || !handle) return
-      const moreOpen = resolveExportMoreOpen()
-      const scrollerNeedPx = measureExportCollapsedScrollerNeedPx(root, { moreOpen })
+      const scrollerNeedPx = measureExportCollapsedScrollerNeedPx(root, { moreOpen: exportMoreOpen })
       setExportCollapsedSnapVh(snapVhForExportContentPx(scrollerNeedPx, handle.offsetHeight))
     }
     refreshCollapsedSnap()
     const mq = window.matchMedia('(orientation: landscape) and (max-height: 500px)')
     mq.addEventListener('change', refreshCollapsedSnap)
     return () => mq.removeEventListener('change', refreshCollapsedSnap)
-  }, [exportShortLandscapeSheet, exportMoreOpen, resolveExportMoreOpen, isShortLandscape])
+  }, [exportShortLandscapeSheet, exportMoreOpen])
 
   return (
     <ViewportFrame nav className="bg-base-200">
@@ -389,6 +378,7 @@ export default function MobileLayout({
           <ExportButtons
             canvasRef={canvasRef} state={state} onPlatformChange={setPlatform} onExportFormatChange={setExportFormat}
             onExportingChange={setIsExporting} onCreatorNameChange={setCreatorName} cancelExportRef={cancelExportRef} pageCount={pageCount} onSetActivePage={setActivePage}
+            moreOptionsOpen={exportMoreOpen}
             onMoreOptionsChange={setExportMoreOpen}
             onCollapsedContentHeightChange={
               exportShortLandscapeSheet ? handleExportCollapsedHeight : undefined

@@ -100,7 +100,10 @@ npm run build    # Production build
 npm run preview  # Preview production build
 npm run lint     # Run ESLint
 npm test         # Run unit tests (Jest)
+npm run test:e2e # Playwright against production build + preview (port 4173)
 ```
+
+**E2E preview server:** `playwright.config.js` sets `reuseExistingServer: true` when `CI` is unset. A leftover `npm run preview` on port 4173 can serve a stale build. Stop that process or run with `CI=1` (always rebuilds) before `npm run test:e2e`.
 
 ## Tech Stack
 

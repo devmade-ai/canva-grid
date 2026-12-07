@@ -242,7 +242,7 @@ test.describe('Export drawer short landscape @844x390', () => {
     await context.close()
   })
 
-  test('collapse after expand: preview rescales to at least 90px tall', async ({ browser }) => {
+  test('collapse after expand: preview rescales to ~108px tall', async ({ browser }) => {
     const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
     const page = await context.newPage()
     await gotoAppReady(page)

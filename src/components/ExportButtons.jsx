@@ -40,6 +40,8 @@ export default memo(function ExportButtons({
   onSetActivePage,
   onMoreOptionsChange,
   onCollapsedContentHeightChange,
+  /** When set with onMoreOptionsChange, MobileLayout owns more-options open state. */
+  moreOptionsOpen,
 }) {
   const { addToast } = useToast()
   const [isExporting, setIsExporting] = useState(false)
@@ -54,12 +56,20 @@ export default memo(function ExportButtons({
   // PDF quality maps to pixelRatio for capture. Print formats always use 1x regardless.
   const [pdfQuality, setPdfQuality] = useState('standard')
   const [showPdfQuality, setShowPdfQuality] = useState(false)
-  const [showMoreOptions, setShowMoreOptions] = useState(false)
+  const [internalMoreOpen, setInternalMoreOpen] = useState(false)
+  const moreOptionsControlled = typeof moreOptionsOpen === 'boolean'
+  const showMoreOptions = moreOptionsControlled ? moreOptionsOpen : internalMoreOpen
+  const setShowMoreOptions = useCallback((next) => {
+    const value = typeof next === 'function' ? next(showMoreOptions) : next
+    if (moreOptionsControlled) {
+      onMoreOptionsChange?.(value)
+    } else {
+      setInternalMoreOpen(value)
+      onMoreOptionsChange?.(value)
+    }
+  }, [moreOptionsControlled, onMoreOptionsChange, showMoreOptions])
   const exportRootRef = useRef(null)
   const collapsedShortLandscapeMetricsRef = useRef(null)
-  useEffect(() => {
-    onMoreOptionsChange?.(showMoreOptions)
-  }, [showMoreOptions, onMoreOptionsChange])
   useEffect(() => {
     const el = exportRootRef.current
     if (!el || !onCollapsedContentHeightChange) return
@@ -86,8 +96,6 @@ export default memo(function ExportButtons({
       if (collapsedShortLandscapeMetricsRef.current) {
         onCollapsedContentHeightChange(collapsedShortLandscapeMetricsRef.current)
       }
-      // Parent tab-local exportMoreOpen can desync on viewport/orientation changes.
-      onMoreOptionsChange?.(showMoreOptions)
     }
     report()
     const ro = new ResizeObserver(() => requestAnimationFrame(report))
