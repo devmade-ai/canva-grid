@@ -122,7 +122,7 @@ export default function ExportConfirmModal({
           </div>
 
           <div
-            className="modal-action sticky bottom-0 z-10 mt-0 pt-3 shrink-0 border-t border-base-300 sm:justify-end gap-2 bg-base-100 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-0"
+            className="modal-action sticky bottom-0 z-10 mt-0 pt-3 shrink-0 border-t border-base-300 sm:justify-end gap-2 bg-base-100 pb-[max(1rem,env(safe-area-inset-bottom))]"
           >
             <button type="button" className="btn btn-ghost min-h-11" onClick={requestClose}>
               Cancel
