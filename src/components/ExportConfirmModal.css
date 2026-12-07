@@ -1,0 +1,6 @@
+/* Export confirm: global modal-bottom sets align-self: end; sm:modal-middle centers via grid — release override at sm+. */
+@media (min-width: 640px) {
+  dialog.export-confirm-modal.modal-bottom .modal-box {
+    align-self: auto;
+  }
+}

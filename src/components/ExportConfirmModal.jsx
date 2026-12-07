@@ -7,6 +7,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useDialogSync } from '../hooks/useDialogSync'
 import { clampCreatorNameInput } from '../utils/designStateMerge'
 import { resolveExportBaseName } from '../utils/exportFilenameUtils'
+import './ExportConfirmModal.css'
 
 export default function ExportConfirmModal({
   isOpen,
@@ -61,7 +62,7 @@ export default function ExportConfirmModal({
   return (
     <dialog
       ref={dialogRef}
-      className="modal modal-bottom sm:modal-middle"
+      className="export-confirm-modal modal modal-bottom sm:modal-middle"
       onClick={handleBackdropClick}
       aria-labelledby="export-confirm-title"
       data-testid="export-confirm-dialog"
@@ -120,7 +121,9 @@ export default function ExportConfirmModal({
           ) : null}
           </div>
 
-          <div className="modal-action mt-0 pt-3 shrink-0 border-t border-base-300 sm:justify-end gap-2 bg-base-100">
+          <div
+            className="modal-action sticky bottom-0 z-10 mt-0 pt-3 shrink-0 border-t border-base-300 sm:justify-end gap-2 bg-base-100 pb-[max(1rem,env(safe-area-inset-bottom))]"
+          >
             <button type="button" className="btn btn-ghost min-h-11" onClick={requestClose}>
               Cancel
             </button>

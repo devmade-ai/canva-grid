@@ -14,4 +14,7 @@ module.exports = {
     '^.+\\.(js|jsx)$': 'babel-jest',
   },
   moduleFileExtensions: ['js', 'jsx', 'json'],
+  moduleNameMapper: {
+    '\\.css$': '<rootDir>/jest.cssStub.cjs',
+  },
 }
