@@ -557,8 +557,11 @@ export default memo(function ExportButtons({
   ])
 
   return (
-    <div className="export-buttons-root flex flex-col gap-3 min-h-0">
-      <div className="export-buttons-primary shrink-0 space-y-3 export-short-landscape:grid export-short-landscape:grid-cols-[auto_auto_1fr_auto] export-short-landscape:items-center export-short-landscape:gap-x-1.5 export-short-landscape:space-y-0">
+    <div
+      className="export-buttons-root flex min-h-0 flex-col gap-3 min-w-0 export-short-landscape:h-[max(0px,calc(min(80dvh,var(--app-height)-6rem)-35dvh-6.25rem-var(--safe-bottom)-1.5rem))] export-short-landscape:max-h-[max(0px,calc(min(80dvh,var(--app-height)-6rem)-35dvh-6.25rem-var(--safe-bottom)-1.5rem))] export-short-landscape:gap-2 export-short-landscape:overflow-hidden"
+    >
+      {/* Requirement: Short landscape — primary stays fixed height; only secondary scrolls (sheet scroller must not swallow the row). */}
+      <div className="export-buttons-primary shrink-0 space-y-3 export-short-landscape:grid export-short-landscape:grid-cols-[auto_auto_1fr_auto] export-short-landscape:items-center export-short-landscape:gap-x-1.5 export-short-landscape:min-w-0 export-short-landscape:space-y-0">
       {/* Format selector */}
       <div className="export-format-group space-y-1.5 export-short-landscape:contents">
         <div className="export-format-header flex items-center justify-between export-short-landscape:contents">
@@ -616,7 +619,7 @@ export default memo(function ExportButtons({
         </button>
       </div>
 
-      <div className="export-buttons-secondary min-h-0 space-y-3 border-t border-base-200 pt-2 export-short-landscape:max-h-[4.5rem] export-short-landscape:overflow-y-auto export-short-landscape:overscroll-contain">
+      <div className="export-buttons-secondary min-h-0 space-y-3 border-t border-base-200 pt-2 export-short-landscape:min-w-0 export-short-landscape:flex-1 export-short-landscape:overflow-y-auto export-short-landscape:overscroll-contain export-short-landscape:pb-1">
       {/* More export options toggle */}
       <button
         onClick={() => setShowMoreOptions(!showMoreOptions)}
