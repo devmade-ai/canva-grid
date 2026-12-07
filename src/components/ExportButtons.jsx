@@ -558,15 +558,16 @@ export default memo(function ExportButtons({
   ])
 
   return (
-    <div className="export-buttons-root space-y-3">
+    <div className="export-buttons-root flex flex-col gap-3 min-h-0">
+      <div className="export-buttons-primary space-y-3 shrink-0">
       {/* Format selector */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-base-content/70">File Format</span>
+      <div className="export-format-group space-y-1.5">
+        <div className="export-format-header flex items-center justify-between">
+          <span className="export-format-label text-xs font-medium text-base-content/70">File Format</span>
           {currentFormat.recommendedFormat && currentFormat.recommendedFormat !== exportFormat && (
             <button
               onClick={() => onExportFormatChange(currentFormat.recommendedFormat)}
-              className="btn btn-ghost btn-xs text-primary"
+              className="export-recommended-hint btn btn-ghost btn-xs text-primary"
             >
               Use recommended ({currentFormat.recommendedFormat.toUpperCase()})
             </button>
@@ -592,19 +593,18 @@ export default memo(function ExportButtons({
         </div>
       </div>
 
-      {/* Requirement: Download visible without scroll on phone landscape export tab.
-          Approach: sticky primary + max-height scroll on .export-buttons-root (ExportButtons.css). */}
-      <div className="export-buttons-primary sticky bottom-0 z-10 bg-base-100 pt-2 border-t border-base-200">
+        {/* Primary download sits under format (never sticky) so controls are never covered. */}
         <button
           onClick={() => openExportConfirm('single')}
           disabled={isExporting}
           data-exporting={isExporting ? 'true' : 'false'}
-          className="btn btn-primary w-full"
+          className="export-download-btn btn btn-primary w-full"
         >
           {exportOp === 'single' ? 'Exporting...' : `Download (.${ext})`}
         </button>
       </div>
 
+      <div className="export-buttons-secondary min-h-0 space-y-3 border-t border-base-200 pt-2">
       {/* More export options toggle */}
       <button
         onClick={() => setShowMoreOptions(!showMoreOptions)}
@@ -754,7 +754,20 @@ export default memo(function ExportButtons({
         </div>
       )}
 
-      {/* Progress bar - always visible when active */}
+      {exportProgress && (
+        <div className="space-y-2">
+          <progress
+            className="progress progress-primary w-full"
+            value={exportProgress.current}
+            max={exportProgress.total}
+          />
+          <p className="text-sm text-center text-base-content/60">
+            Processing: {exportProgress.name}
+          </p>
+        </div>
+      )}
+      </div>
+
       <ExportConfirmModal
         isOpen={exportConfirm != null}
         onClose={() => setExportConfirm(null)}
@@ -771,24 +784,6 @@ export default memo(function ExportButtons({
         title={exportConfirm?.title ?? 'Download file'}
         innerFilesNote={exportConfirm?.innerFilesNote ?? ''}
       />
-
-      {exportProgress && (
-        <div className="space-y-2">
-          {/* Requirement: Visual export progress feedback.
-              Approach: DaisyUI progress component replaces hand-rolled div-based bar.
-              Alternatives:
-                - Custom div with bg-gradient-creative: Replaced — DaisyUI progress is semantic,
-                  accessible, and theme-aware out of the box. */}
-          <progress
-            className="progress progress-primary w-full"
-            value={exportProgress.current}
-            max={exportProgress.total}
-          />
-          <p className="text-sm text-center text-base-content/60">
-            Processing: {exportProgress.name}
-          </p>
-        </div>
-      )}
     </div>
   )
 })

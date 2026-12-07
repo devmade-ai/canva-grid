@@ -1,7 +1,41 @@
-/* Export tab only: phone landscape — scroll format/secondary options, keep Download pinned. */
+/* Phone landscape: one compact row (label + formats + download); scroll only secondary options. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .export-buttons-root {
-    max-height: min(48dvh, 100%);
+  .export-buttons-primary {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    column-gap: 0.5rem;
+    row-gap: 0;
+  }
+
+  .export-format-group,
+  .export-format-header {
+    display: contents;
+  }
+
+  .export-format-label {
+    grid-column: 1;
+    white-space: nowrap;
+  }
+
+  .export-recommended-hint {
+    display: none;
+  }
+
+  .export-format-group .join {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  .export-download-btn {
+    grid-column: 3;
+    width: auto;
+    min-width: 7.5rem;
+    white-space: nowrap;
+  }
+
+  .export-buttons-secondary {
+    max-height: 4.5rem;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
