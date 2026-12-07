@@ -18,6 +18,9 @@ import { useRef, useEffect, useCallback } from 'react'
 export const SNAP_CLOSED = 0
 export const SNAP_HALF = 45
 export const SNAP_FULL = 80
+// Short landscape export drawer: half-snap leaves ~60px for content — clips the primary row.
+export const SNAP_EXPORT_SHORT_COLLAPSED = 68
+export const SNAP_EXPORT_SHORT_EXPANDED = SNAP_FULL
 
 // Easing curve for snap animations — extracted for consistency.
 const SHEET_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)'
@@ -56,7 +59,14 @@ const HANDLE_AND_NAV_REM = 6.25 // 2.75rem handle + 3.5rem dock
 // 18px on 844×390).
 const SHEET_CAP_REM = 6
 
-export default function BottomSheet({ isOpen, onClose, children, snapPoint, onSnapChange }) {
+export default function BottomSheet({
+  isOpen,
+  onClose,
+  children,
+  snapPoint,
+  onSnapChange,
+  contentScrollMode = 'default',
+}) {
   const sheetRef = useRef(null)
   const contentRef = useRef(null)
   const dragRef = useRef({ startY: 0, startTranslateVh: 0, isDragging: false })
@@ -228,6 +238,9 @@ export default function BottomSheet({ isOpen, onClose, children, snapPoint, onSn
     snapToNearest()
   }, [snapToNearest])
 
+  const contentMaxHeight = `max(0px, calc(min(${SNAP_FULL}vh, var(--app-height) - ${SHEET_CAP_REM}rem) - ${SNAP_FULL - effectiveSnap}vh - ${HANDLE_AND_NAV_REM}rem - var(--safe-bottom)))`
+  const childFillsHeight = contentScrollMode === 'child'
+
   if (!isOpen) return null
 
   return (
@@ -265,9 +278,14 @@ export default function BottomSheet({ isOpen, onClose, children, snapPoint, onSn
       {/* Scrollable content — max-height constrained to visible snap area */}
       <div
         ref={contentRef}
-        className="overflow-y-auto overscroll-contain px-4 pb-4"
+        className={
+          childFillsHeight
+            ? 'flex min-h-0 flex-col overflow-hidden overscroll-contain px-4 pb-4'
+            : 'overflow-y-auto overscroll-contain px-4 pb-4'
+        }
         style={{
-          maxHeight: `max(0px, calc(min(${SNAP_FULL}vh, var(--app-height) - ${SHEET_CAP_REM}rem) - ${SNAP_FULL - effectiveSnap}vh - ${HANDLE_AND_NAV_REM}rem - var(--safe-bottom)))`,
+          maxHeight: contentMaxHeight,
+          ...(childFillsHeight ? { height: contentMaxHeight } : {}),
         }}
       >
         {children}

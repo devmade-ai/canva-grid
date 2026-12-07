@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useMemo, memo } from 'react'
+import { useState, useCallback, useRef, useMemo, memo, useEffect } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
@@ -37,6 +37,7 @@ export default memo(function ExportButtons({
   cancelExportRef,
   pageCount = 1,
   onSetActivePage,
+  onMoreOptionsChange,
 }) {
   const { addToast } = useToast()
   const [isExporting, setIsExporting] = useState(false)
@@ -52,6 +53,9 @@ export default memo(function ExportButtons({
   const [pdfQuality, setPdfQuality] = useState('standard')
   const [showPdfQuality, setShowPdfQuality] = useState(false)
   const [showMoreOptions, setShowMoreOptions] = useState(false)
+  useEffect(() => {
+    onMoreOptionsChange?.(showMoreOptions)
+  }, [showMoreOptions, onMoreOptionsChange])
   // Requirement: Abort in-flight multi-page/PDF exports if component unmounts or user cancels.
   // Approach: Ref checked in the export loop between page captures.
   // The external cancelExportRef (from App) lets the overlay Cancel button abort exports too.
@@ -557,9 +561,7 @@ export default memo(function ExportButtons({
   ])
 
   return (
-    <div
-      className="export-buttons-root flex min-h-0 flex-col gap-3 min-w-0 export-short-landscape:h-[max(0px,calc(min(80dvh,var(--app-height)-6rem)-35dvh-6.25rem-var(--safe-bottom)-1.5rem))] export-short-landscape:max-h-[max(0px,calc(min(80dvh,var(--app-height)-6rem)-35dvh-6.25rem-var(--safe-bottom)-1.5rem))] export-short-landscape:gap-2 export-short-landscape:overflow-hidden"
-    >
+    <div className="export-buttons-root flex min-h-0 min-w-0 flex-col gap-3 export-short-landscape:h-full export-short-landscape:min-h-0 export-short-landscape:flex-1 export-short-landscape:gap-2 export-short-landscape:overflow-hidden">
       {/* Requirement: Short landscape — primary stays fixed height; only secondary scrolls (sheet scroller must not swallow the row). */}
       <div className="export-buttons-primary shrink-0 space-y-3 export-short-landscape:grid export-short-landscape:grid-cols-[auto_auto_1fr_auto] export-short-landscape:items-center export-short-landscape:gap-x-1.5 export-short-landscape:min-w-0 export-short-landscape:space-y-0">
       {/* Format selector */}
@@ -581,7 +583,7 @@ export default memo(function ExportButtons({
                 type="button"
                 onClick={() => onExportFormatChange(currentFormat.recommendedFormat)}
                 aria-label={`Use recommended ${currentFormat.recommendedFormat.toUpperCase()} format`}
-                className="hidden export-short-landscape:inline-flex btn btn-ghost btn-xs text-primary export-short-landscape:col-start-2 export-short-landscape:row-start-1 h-8 min-h-8 shrink-0 px-2"
+                className="hidden export-short-landscape:inline-flex btn btn-ghost btn-xs text-primary export-short-landscape:col-start-2 export-short-landscape:row-start-1 h-11 min-h-11 shrink-0 px-2"
               >
                 Use {currentFormat.recommendedFormat.toUpperCase()}
               </button>
@@ -598,7 +600,7 @@ export default memo(function ExportButtons({
               key={opt.id}
               onClick={() => onExportFormatChange(opt.id)}
               title={opt.description}
-              className={`btn btn-xs flex-1 join-item ${
+              className={`btn btn-xs flex-1 join-item export-short-landscape:min-h-11 ${
                 exportFormat === opt.id ? 'btn-primary' : 'btn-ghost'
               }`}
             >
@@ -613,7 +615,7 @@ export default memo(function ExportButtons({
           onClick={() => openExportConfirm('single')}
           disabled={isExporting}
           data-exporting={isExporting ? 'true' : 'false'}
-          className="export-download-btn btn btn-primary w-full export-short-landscape:col-start-4 export-short-landscape:row-start-1 export-short-landscape:w-auto export-short-landscape:min-w-[6.75rem] export-short-landscape:whitespace-nowrap export-short-landscape:px-2"
+          className="export-download-btn btn btn-primary w-full export-short-landscape:col-start-4 export-short-landscape:row-start-1 export-short-landscape:h-11 export-short-landscape:min-h-11 export-short-landscape:w-auto export-short-landscape:min-w-[6.75rem] export-short-landscape:whitespace-nowrap export-short-landscape:px-2"
         >
           {exportOp === 'single' ? 'Exporting...' : `Download (.${ext})`}
         </button>
@@ -623,7 +625,7 @@ export default memo(function ExportButtons({
       {/* More export options toggle */}
       <button
         onClick={() => setShowMoreOptions(!showMoreOptions)}
-        className="btn btn-ghost btn-xs w-full gap-1.5"
+        className="export-more-toggle btn btn-ghost btn-xs w-full min-h-11 gap-1.5"
       >
         <span>{showMoreOptions ? 'Fewer options' : 'More export options'}</span>
         <svg

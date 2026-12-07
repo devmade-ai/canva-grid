@@ -4,7 +4,7 @@
 // Alternatives:
 //   - Responsive sidebar: Rejected — scroll-heavy, canvas hidden by controls.
 //   - Tab content above canvas: Rejected — canvas should be primary focus.
-import { useCallback } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTheme } from '../hooks/useTheme'
 import { useToast } from './Toast'
 import ErrorBoundary from './ErrorBoundary'
@@ -12,7 +12,10 @@ import AdCanvas from './AdCanvas'
 import ContextBar from './ContextBar'
 import ExportButtons from './ExportButtons'
 import EmptyStateGuide from './EmptyStateGuide'
-import BottomSheet from './BottomSheet'
+import BottomSheet, {
+  SNAP_EXPORT_SHORT_COLLAPSED,
+  SNAP_EXPORT_SHORT_EXPANDED,
+} from './BottomSheet'
 import MobileNav from './MobileNav'
 import BurgerMenu from './BurgerMenu'
 import ViewportFrame from './ViewportFrame'
@@ -165,6 +168,22 @@ export default function MobileLayout({
     if (toast) addToast(toast.message, { type: toast.type })
   }, [checkForUpdate, addToast])
 
+  const [isShortLandscape, setIsShortLandscape] = useState(false)
+  const [exportMoreOpen, setExportMoreOpen] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(orientation: landscape) and (max-height: 500px)')
+    const update = () => setIsShortLandscape(mq.matches)
+    update()
+    mq.addEventListener('change', update)
+    return () => mq.removeEventListener('change', update)
+  }, [])
+
+  const exportShortLandscapeSheet = activeSection === 'export' && isShortLandscape
+  useEffect(() => {
+    if (!exportShortLandscapeSheet) return
+    setSheetSnap(exportMoreOpen ? SNAP_EXPORT_SHORT_EXPANDED : SNAP_EXPORT_SHORT_COLLAPSED)
+  }, [exportShortLandscapeSheet, exportMoreOpen, setSheetSnap])
+
   return (
     <ViewportFrame nav className="bg-base-200">
       {/* crossOrigin makes cssRules JS-readable — see CLAUDE.md "Font embedding for export". */}
@@ -301,11 +320,18 @@ export default function MobileLayout({
       </div>
 
       {/* Bottom sheet — tab content slides up from bottom */}
-      <BottomSheet isOpen={mobileSheetOpen} onClose={closeMobileSheet} snapPoint={sheetSnap} onSnapChange={setSheetSnap}>
+      <BottomSheet
+        isOpen={mobileSheetOpen}
+        onClose={closeMobileSheet}
+        snapPoint={sheetSnap}
+        onSnapChange={setSheetSnap}
+        contentScrollMode={exportShortLandscapeSheet ? 'child' : 'default'}
+      >
         {activeSection === 'export' ? (
           <ExportButtons
             canvasRef={canvasRef} state={state} onPlatformChange={setPlatform} onExportFormatChange={setExportFormat}
             onExportingChange={setIsExporting} onCreatorNameChange={setCreatorName} cancelExportRef={cancelExportRef} pageCount={pageCount} onSetActivePage={setActivePage}
+            onMoreOptionsChange={setExportMoreOpen}
           />
         ) : tabContent}
       </BottomSheet>
