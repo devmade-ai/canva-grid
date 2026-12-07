@@ -22,6 +22,7 @@ import {
 } from '../utils/exportHelpers'
 import { embedExportImageMetadata } from '../utils/imageMetadata/lazy'
 import { tagExportImageBlob } from '../utils/tagExportImageBlob'
+import { measureExportCollapsedScrollerNeedPx } from '../utils/exportSheetSnap'
 import ExportConfirmModal from './ExportConfirmModal'
 
 const MULTI_ZIP_INNER_NOTE =
@@ -55,6 +56,7 @@ export default memo(function ExportButtons({
   const [showPdfQuality, setShowPdfQuality] = useState(false)
   const [showMoreOptions, setShowMoreOptions] = useState(false)
   const exportRootRef = useRef(null)
+  const collapsedShortLandscapeMetricsRef = useRef(null)
   useEffect(() => {
     onMoreOptionsChange?.(showMoreOptions)
   }, [showMoreOptions, onMoreOptionsChange])
@@ -63,13 +65,29 @@ export default memo(function ExportButtons({
     if (!el || !onCollapsedContentHeightChange) return
     const mq = window.matchMedia('(orientation: landscape) and (max-height: 500px)')
     const report = () => {
-      if (!mq.matches || showMoreOptions) return
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+      if (!mq.matches) {
+        collapsedShortLandscapeMetricsRef.current = null
+        return
+      }
       const handle = document.querySelector('[data-sheet-handle]')
-      onCollapsedContentHeightChange({
-        exportScrollerNeedPx: el.offsetHeight + rem,
-        handlePx: handle?.offsetHeight ?? 0,
-      })
+      const handlePx = handle?.offsetHeight ?? 0
+      if (!showMoreOptions) {
+        collapsedShortLandscapeMetricsRef.current = {
+          exportScrollerNeedPx: measureExportCollapsedScrollerNeedPx(el, { moreOpen: false }),
+          handlePx,
+        }
+      } else if (!collapsedShortLandscapeMetricsRef.current) {
+        // Rotate-to-landscape while expanded: no collapsed observation yet.
+        collapsedShortLandscapeMetricsRef.current = {
+          exportScrollerNeedPx: measureExportCollapsedScrollerNeedPx(el, { moreOpen: true }),
+          handlePx,
+        }
+      }
+      if (collapsedShortLandscapeMetricsRef.current) {
+        onCollapsedContentHeightChange(collapsedShortLandscapeMetricsRef.current)
+      }
+      // Parent tab-local exportMoreOpen can desync on viewport/orientation changes.
+      onMoreOptionsChange?.(showMoreOptions)
     }
     report()
     const ro = new ResizeObserver(() => requestAnimationFrame(report))
@@ -79,7 +97,7 @@ export default memo(function ExportButtons({
       ro.disconnect()
       mq.removeEventListener('change', report)
     }
-  }, [showMoreOptions, onCollapsedContentHeightChange])
+  }, [showMoreOptions, onCollapsedContentHeightChange, onMoreOptionsChange])
   // Requirement: Abort in-flight multi-page/PDF exports if component unmounts or user cancels.
   // Approach: Ref checked in the export loop between page captures.
   // The external cancelExportRef (from App) lets the overlay Cancel button abort exports too.

@@ -2,6 +2,27 @@
 import { test, expect } from '@playwright/test'
 import { gotoAppReady, newPreparedContext } from './helpers/browser.js'
 
+/** Rendered design height at 844×390 short-landscape export (collapsed floor). */
+const SHORT_LANDSCAPE_PREVIEW_TARGET_PX = 108
+const SHORT_LANDSCAPE_PREVIEW_TOLERANCE_PX = 4
+
+function expectShortLandscapePreviewHeight(height) {
+  expect(height).toBeGreaterThanOrEqual(SHORT_LANDSCAPE_PREVIEW_TARGET_PX - SHORT_LANDSCAPE_PREVIEW_TOLERANCE_PX)
+  expect(height).toBeLessThanOrEqual(SHORT_LANDSCAPE_PREVIEW_TARGET_PX + SHORT_LANDSCAPE_PREVIEW_TOLERANCE_PX)
+}
+
+async function openExportCollapsed(page) {
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await page.getByRole('button', { name: /^Download \(\./ }).waitFor({ state: 'visible' })
+  await page.waitForTimeout(600)
+}
+
+async function openExportMore(page) {
+  await page.getByRole('button', { name: 'More export options' }).click()
+  await expect(page.getByRole('button', { name: 'Fewer options' })).toBeVisible()
+  await page.waitForTimeout(450)
+}
+
 async function readPreviewAndSheet(page) {
   return page.evaluate(() => {
     const surface = document.querySelector('[data-canvas-preview]')
@@ -132,7 +153,7 @@ test.describe('Export drawer short landscape @844x390', () => {
     })
     expect(sheetFit.slackPx).toBeLessThanOrEqual(24)
     expect(sheetFit.slackPx).toBeGreaterThanOrEqual(-4)
-    expect(sheetFit.previewHeight).toBeGreaterThanOrEqual(90)
+    expectShortLandscapePreviewHeight(sheetFit.previewHeight)
     expect(sheetFit.previewFullyAboveSheet).toBe(true)
 
     await context.close()
@@ -151,7 +172,7 @@ test.describe('Export drawer short landscape @844x390', () => {
     let preview = await readPreviewAndSheet(page)
     expect(layout.toggleOk).toBe(true)
     expect(layout.fullyVisibleSecondaryCount).toBeGreaterThanOrEqual(2)
-    expect(preview.previewHeight).toBeGreaterThanOrEqual(90)
+    expectShortLandscapePreviewHeight(preview.previewHeight)
     expect(preview.sheetOverlapsPreview).toBe(true)
 
     await page.locator('.export-buttons-secondary').evaluate((el) => { el.scrollTop = el.scrollHeight })
@@ -165,7 +186,7 @@ test.describe('Export drawer short landscape @844x390', () => {
     expect(layout.joinOverlapsDownload).toBe(false)
     expect(layout.fullyVisibleSecondaryCount).toBeGreaterThanOrEqual(2)
     expect(layout.lastSecondaryAboveNav).toBe(true)
-    expect(preview.previewHeight).toBeGreaterThanOrEqual(90)
+    expectShortLandscapePreviewHeight(preview.previewHeight)
     expect(preview.sheetOverlapsPreview).toBe(true)
 
     await context.close()
@@ -194,7 +215,7 @@ test.describe('Export drawer short landscape @844x390', () => {
     expect(layout.joinOk).toBe(true)
     expect(layout.labelOk).toBe(true)
     expect(layout.joinOverlapsDownload).toBe(false)
-    expect(preview.previewHeight).toBeGreaterThanOrEqual(90)
+    expectShortLandscapePreviewHeight(preview.previewHeight)
     expect(preview.sheetOverlapsPreview).toBe(true)
 
     await context.close()
@@ -212,8 +233,8 @@ test.describe('Export drawer short landscape @844x390', () => {
     await page.waitForTimeout(500)
     const expanded = await readPreviewAndSheet(page)
 
-    expect(collapsed.previewHeight).toBeGreaterThanOrEqual(90)
-    expect(expanded.previewHeight).toBeGreaterThanOrEqual(90)
+    expectShortLandscapePreviewHeight(collapsed.previewHeight)
+    expectShortLandscapePreviewHeight(expanded.previewHeight)
     expect(expanded.sheetOverlapsPreview).toBe(true)
     expect(expanded.previewBottom).toBeGreaterThan(expanded.sheetTop + 40)
     expect(Math.abs(expanded.previewHeight - collapsed.previewHeight)).toBeLessThanOrEqual(4)
@@ -243,8 +264,96 @@ test.describe('Export drawer short landscape @844x390', () => {
         fullyAboveSheet: r ? r.bottom <= sheetTop + 1 : false,
       }
     })
-    expect(preview.height).toBeGreaterThanOrEqual(90)
+    expectShortLandscapePreviewHeight(preview.height)
     expect(preview.fullyAboveSheet).toBe(true)
+
+    await context.close()
+  })
+})
+
+test.describe('Export drawer latch edge cases', () => {
+  test.use({ isMobile: true, hasTouch: true })
+
+  test('rotation 844×390 → portrait → 844×390 keeps short-landscape preview floor', async ({ browser }) => {
+    const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
+    const page = await context.newPage()
+    await gotoAppReady(page)
+    await openExportCollapsed(page)
+    expectShortLandscapePreviewHeight((await readPreviewAndSheet(page)).previewHeight)
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.waitForTimeout(500)
+    const portrait = await readPreviewAndSheet(page)
+    expect(portrait.previewHeight).toBeGreaterThanOrEqual(120)
+
+    await page.setViewportSize({ width: 844, height: 390 })
+    await page.waitForTimeout(600)
+    expectShortLandscapePreviewHeight((await readPreviewAndSheet(page)).previewHeight)
+
+    await context.close()
+  })
+
+  test('expanded, switch tab and return, expand again: floor and overlap hold', async ({ browser }) => {
+    const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
+    const page = await context.newPage()
+    await gotoAppReady(page)
+    await openExportCollapsed(page)
+    await openExportMore(page)
+    const first = await readPreviewAndSheet(page)
+    expectShortLandscapePreviewHeight(first.previewHeight)
+    expect(first.sheetOverlapsPreview).toBe(true)
+
+    await page.getByRole('button', { name: 'Presets', exact: true }).click()
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: 'Export', exact: true }).click()
+    await page.getByRole('button', { name: /^Download \(\./ }).waitFor({ state: 'visible' })
+    await page.waitForTimeout(500)
+    await openExportMore(page)
+    const second = await readPreviewAndSheet(page)
+    expectShortLandscapePreviewHeight(second.previewHeight)
+    expect(second.sheetOverlapsPreview).toBe(true)
+    expect(Math.abs(second.previewHeight - first.previewHeight)).toBeLessThanOrEqual(4)
+
+    await context.close()
+  })
+
+  test('setViewportSize while expanded keeps ~108px preview and sheet overlap', async ({ browser }) => {
+    const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
+    const page = await context.newPage()
+    await gotoAppReady(page)
+    await openExportCollapsed(page)
+    await openExportMore(page)
+
+    await page.setViewportSize({ width: 800, height: 390 })
+    await page.waitForTimeout(600)
+    let preview = await readPreviewAndSheet(page)
+    expectShortLandscapePreviewHeight(preview.previewHeight)
+    expect(preview.sheetOverlapsPreview).toBe(true)
+
+    await page.setViewportSize({ width: 844, height: 390 })
+    await page.waitForTimeout(600)
+    preview = await readPreviewAndSheet(page)
+    expectShortLandscapePreviewHeight(preview.previewHeight)
+    expect(preview.sheetOverlapsPreview).toBe(true)
+
+    await context.close()
+  })
+
+  test('portrait expanded then rotate to 844×390: ~108px preview with sheet overlay', async ({ browser }) => {
+    const context = await newPreparedContext(browser, { width: 390, height: 844, mobile: true })
+    const page = await context.newPage()
+    await gotoAppReady(page)
+    await openExportCollapsed(page)
+    await openExportMore(page)
+    await page.waitForTimeout(300)
+
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(page.getByRole('button', { name: 'Fewer options' })).toBeVisible({ timeout: 10000 })
+    await page.waitForTimeout(600)
+
+    const preview = await readPreviewAndSheet(page)
+    expectShortLandscapePreviewHeight(preview.previewHeight)
+    expect(preview.sheetOverlapsPreview).toBe(true)
 
     await context.close()
   })

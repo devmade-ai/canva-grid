@@ -27,12 +27,13 @@ import KeyboardShortcutsOverlay from './components/KeyboardShortcutsOverlay'
 import ReaderMode from './components/ReaderMode'
 import MobileLayout from './components/MobileLayout'
 import DesktopLayout from './components/DesktopLayout'
-import { SNAP_HALF } from './components/BottomSheet'
+import { SNAP_EXPORT_SHORT_EXPANDED, SNAP_HALF } from './components/BottomSheet'
 import { useOnlineStatus } from './hooks/useOnlineStatus'
 import { platforms, findPlatformGroup } from './config/platforms'
 import { fonts } from './config/fonts'
 import { normalizeStructure } from './utils/cellUtils'
 import { debugLog } from './utils/debugLog'
+import { mainOverlayPxForExportSnap } from './utils/exportSheetSnap'
 
 // Swipe threshold for page navigation on mobile (px)
 const SWIPE_THRESHOLD = 50
@@ -169,11 +170,11 @@ function App() {
   const [windowHeight, setWindowHeight] = useState(window.innerHeight)
   // Pixels of <main> covered by the fixed bottom sheet (measured), for preview scale.
   const [mobileSheetOverlayPx, setMobileSheetOverlayPx] = useState(0)
-  // Short-landscape export: latched collapsed sheet overlap for preview scale floor when expanded.
-  const [mobileSheetOverlayFloorPx, setMobileSheetOverlayFloorPx] = useState(0)
+  const [previewMainBottomPx, setPreviewMainBottomPx] = useState(0)
   const [exportSheetPreviewContext, setExportSheetPreviewContext] = useState({
     shortLandscape: false,
     moreOpen: false,
+    collapsedSnapVh: null,
   })
   const [isExporting, setIsExporting] = useState(false)
   const cancelExportRef = useRef(false)
@@ -420,11 +421,8 @@ function App() {
       if (!main || !sheet) return
       const mainRect = main.getBoundingClientRect()
       const sheetTop = sheet.getBoundingClientRect().top
-      const overlayPx = Math.max(0, mainRect.bottom - sheetTop)
-      setMobileSheetOverlayPx(overlayPx)
-      if (exportSheetPreviewContext.shortLandscape && !exportSheetPreviewContext.moreOpen) {
-        setMobileSheetOverlayFloorPx(overlayPx)
-      }
+      setPreviewMainBottomPx(mainRect.bottom)
+      setMobileSheetOverlayPx(Math.max(0, mainRect.bottom - sheetTop))
     }
 
     const onSheetTransitionEnd = (event) => {
@@ -466,16 +464,8 @@ function App() {
     mobileSheetOpen,
     sheetSnap,
     windowHeight,
-    exportSheetPreviewContext.shortLandscape,
-    exportSheetPreviewContext.moreOpen,
+    exportSheetPreviewContext.collapsedSnapVh,
   ])
-
-  useEffect(() => {
-    if (!exportSheetPreviewContext.shortLandscape) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset floor outside export short landscape
-      setMobileSheetOverlayFloorPx(0)
-    }
-  }, [exportSheetPreviewContext.shortLandscape])
 
   // Calculate scale to auto-fit preview in container
   const previewScale = useMemo(() => {
@@ -502,16 +492,24 @@ function App() {
       ? Math.max(containerWidth - 8, 200)
       : Math.max(containerWidth - 32, 200)
     // Requirement: Short-landscape export expanded — drawer overlays preview; scale stays at collapsed overlap.
-    // Approach: Use latched collapsed overlap for maxHeight instead of live expanded overlap.
+    // Approach: Derive collapsed overlay from export collapsed snap vh + main bottom (BottomSheet geometry).
     // Alternatives:
-    //   - Hard-coded 108px floor: Rejected — collapsed overlap is already measured each collapse.
+    //   - Latch overlay only while !moreOpen: Rejected — rotate-to-landscape while expanded leaves floor at 0.
     let sheetOverlay = 0
     if (isMobile && mobileSheetOpen) {
-      const useCollapsedFloor =
+      const collapsedSnapVh = exportSheetPreviewContext.collapsedSnapVh
+      const exportSheetExpandedSnap =
         exportSheetPreviewContext.shortLandscape
-        && exportSheetPreviewContext.moreOpen
-        && mobileSheetOverlayFloorPx > 0
-      sheetOverlay = useCollapsedFloor ? mobileSheetOverlayFloorPx : mobileSheetOverlayPx
+        && (exportSheetPreviewContext.moreOpen || sheetSnap >= SNAP_EXPORT_SHORT_EXPANDED - 0.5)
+      const useCollapsedFloor =
+        exportSheetExpandedSnap
+        && collapsedSnapVh != null
+      const collapsedOverlayPx = useCollapsedFloor
+        ? mainOverlayPxForExportSnap(collapsedSnapVh, previewMainBottomPx)
+        : 0
+      sheetOverlay = useCollapsedFloor && collapsedOverlayPx > 0
+        ? collapsedOverlayPx
+        : mobileSheetOverlayPx
     }
     const visibleHeight = containerHeight - sheetOverlay - 8
     const maxHeight = isMobile
@@ -529,9 +527,11 @@ function App() {
     hasMultiplePages,
     mobileSheetOpen,
     mobileSheetOverlayPx,
-    mobileSheetOverlayFloorPx,
+    previewMainBottomPx,
     exportSheetPreviewContext.shortLandscape,
     exportSheetPreviewContext.moreOpen,
+    exportSheetPreviewContext.collapsedSnapVh,
+    sheetSnap,
   ])
 
   const isCanvasEmpty = useMemo(() => {
