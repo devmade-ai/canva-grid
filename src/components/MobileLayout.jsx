@@ -4,7 +4,7 @@
 // Alternatives:
 //   - Responsive sidebar: Rejected — scroll-heavy, canvas hidden by controls.
 //   - Tab content above canvas: Rejected — canvas should be primary focus.
-import { useCallback } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTheme } from '../hooks/useTheme'
 import { useToast } from './Toast'
 import ErrorBoundary from './ErrorBoundary'
@@ -12,7 +12,8 @@ import AdCanvas from './AdCanvas'
 import ContextBar from './ContextBar'
 import ExportButtons from './ExportButtons'
 import EmptyStateGuide from './EmptyStateGuide'
-import BottomSheet from './BottomSheet'
+import BottomSheet, { SNAP_EXPORT_SHORT_EXPANDED, SNAP_HALF } from './BottomSheet'
+import { snapVhForExportContentPx } from '../utils/exportSheetSnap'
 import MobileNav from './MobileNav'
 import BurgerMenu from './BurgerMenu'
 import ViewportFrame from './ViewportFrame'
@@ -165,6 +166,26 @@ export default function MobileLayout({
     if (toast) addToast(toast.message, { type: toast.type })
   }, [checkForUpdate, addToast])
 
+  const [isShortLandscape, setIsShortLandscape] = useState(false)
+  const [exportMoreOpen, setExportMoreOpen] = useState(false)
+  const [exportCollapsedSnapVh, setExportCollapsedSnapVh] = useState(SNAP_HALF)
+  const handleExportCollapsedHeight = useCallback(({ exportScrollerNeedPx, handlePx }) => {
+    setExportCollapsedSnapVh(snapVhForExportContentPx(exportScrollerNeedPx, handlePx))
+  }, [])
+  useEffect(() => {
+    const mq = window.matchMedia('(orientation: landscape) and (max-height: 500px)')
+    const update = () => setIsShortLandscape(mq.matches)
+    update()
+    mq.addEventListener('change', update)
+    return () => mq.removeEventListener('change', update)
+  }, [])
+
+  const exportShortLandscapeSheet = activeSection === 'export' && isShortLandscape
+  useEffect(() => {
+    if (!exportShortLandscapeSheet) return
+    setSheetSnap(exportMoreOpen ? SNAP_EXPORT_SHORT_EXPANDED : exportCollapsedSnapVh)
+  }, [exportShortLandscapeSheet, exportMoreOpen, exportCollapsedSnapVh, setSheetSnap])
+
   return (
     <ViewportFrame nav className="bg-base-200">
       {/* crossOrigin makes cssRules JS-readable — see CLAUDE.md "Font embedding for export". */}
@@ -264,7 +285,11 @@ export default function MobileLayout({
         onTouchEnd={hasMultiplePages ? handleCanvasTouchEnd : undefined}
       >
         <ErrorBoundary title="Preview error" message="Failed to render preview." className="w-full h-full min-h-[200px]">
-          <div className="relative" style={{ width: platform.width * previewScale, height: platform.height * previewScale }}>
+          <div
+            data-canvas-preview
+            className="relative"
+            style={{ width: platform.width * previewScale, height: platform.height * previewScale }}
+          >
             <AdCanvas ref={canvasRef} state={state} scale={previewScale} />
             {totalCells > 1 && <CanvasCellOverlay layout={state.layout} selectedCell={safeSelectedCell} onSelectCell={setSelectedCell} onLongPress={handleCellLongPress} />}
             {cellContextMenu && (
@@ -301,11 +326,27 @@ export default function MobileLayout({
       </div>
 
       {/* Bottom sheet — tab content slides up from bottom */}
-      <BottomSheet isOpen={mobileSheetOpen} onClose={closeMobileSheet} snapPoint={sheetSnap} onSnapChange={setSheetSnap}>
+      <BottomSheet
+        isOpen={mobileSheetOpen}
+        onClose={closeMobileSheet}
+        snapPoint={sheetSnap}
+        onSnapChange={setSheetSnap}
+        contentScrollMode={
+          exportShortLandscapeSheet
+            ? exportMoreOpen
+              ? 'child'
+              : 'fit'
+            : 'default'
+        }
+      >
         {activeSection === 'export' ? (
           <ExportButtons
             canvasRef={canvasRef} state={state} onPlatformChange={setPlatform} onExportFormatChange={setExportFormat}
             onExportingChange={setIsExporting} onCreatorNameChange={setCreatorName} cancelExportRef={cancelExportRef} pageCount={pageCount} onSetActivePage={setActivePage}
+            onMoreOptionsChange={setExportMoreOpen}
+            onCollapsedContentHeightChange={
+              exportShortLandscapeSheet ? handleExportCollapsedHeight : undefined
+            }
           />
         ) : tabContent}
       </BottomSheet>

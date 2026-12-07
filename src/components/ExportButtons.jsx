@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useMemo, memo } from 'react'
+import { useState, useCallback, useRef, useMemo, memo, useEffect } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
@@ -37,6 +37,8 @@ export default memo(function ExportButtons({
   cancelExportRef,
   pageCount = 1,
   onSetActivePage,
+  onMoreOptionsChange,
+  onCollapsedContentHeightChange,
 }) {
   const { addToast } = useToast()
   const [isExporting, setIsExporting] = useState(false)
@@ -52,6 +54,32 @@ export default memo(function ExportButtons({
   const [pdfQuality, setPdfQuality] = useState('standard')
   const [showPdfQuality, setShowPdfQuality] = useState(false)
   const [showMoreOptions, setShowMoreOptions] = useState(false)
+  const exportRootRef = useRef(null)
+  useEffect(() => {
+    onMoreOptionsChange?.(showMoreOptions)
+  }, [showMoreOptions, onMoreOptionsChange])
+  useEffect(() => {
+    const el = exportRootRef.current
+    if (!el || !onCollapsedContentHeightChange) return
+    const mq = window.matchMedia('(orientation: landscape) and (max-height: 500px)')
+    const report = () => {
+      if (!mq.matches || showMoreOptions) return
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+      const handle = document.querySelector('[data-sheet-handle]')
+      onCollapsedContentHeightChange({
+        exportScrollerNeedPx: el.offsetHeight + rem,
+        handlePx: handle?.offsetHeight ?? 0,
+      })
+    }
+    report()
+    const ro = new ResizeObserver(() => requestAnimationFrame(report))
+    ro.observe(el)
+    mq.addEventListener('change', report)
+    return () => {
+      ro.disconnect()
+      mq.removeEventListener('change', report)
+    }
+  }, [showMoreOptions, onCollapsedContentHeightChange])
   // Requirement: Abort in-flight multi-page/PDF exports if component unmounts or user cancels.
   // Approach: Ref checked in the export loop between page captures.
   // The external cancelExportRef (from App) lets the overlay Cancel button abort exports too.
@@ -556,32 +584,54 @@ export default memo(function ExportButtons({
     executeExportMultiple,
   ])
 
+  const exportShortLandscapeFill = showMoreOptions
+    ? 'export-short-landscape:h-full export-short-landscape:min-h-0 export-short-landscape:flex-1 export-short-landscape:overflow-hidden'
+    : 'export-short-landscape:shrink-0 export-short-landscape:pb-[calc(var(--nav-height)+var(--safe-bottom))]'
+
   return (
-    <div className="space-y-3">
+    <div
+      ref={exportRootRef}
+      className={`export-buttons-root flex min-h-0 min-w-0 flex-col gap-3 export-short-landscape:gap-2 ${exportShortLandscapeFill}`}
+    >
+      {/* Requirement: Short landscape — primary stays fixed height; only secondary scrolls (sheet scroller must not swallow the row). */}
+      <div className="export-buttons-primary shrink-0 space-y-3 export-short-landscape:grid export-short-landscape:grid-cols-[auto_auto_1fr_auto] export-short-landscape:items-center export-short-landscape:gap-x-1.5 export-short-landscape:min-w-0 export-short-landscape:space-y-0">
       {/* Format selector */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-base-content/70">File Format</span>
+      <div className="export-format-group space-y-1.5 export-short-landscape:contents">
+        <div className="export-format-header flex items-center justify-between export-short-landscape:contents">
+          <span className="export-format-label text-xs font-medium text-base-content/70 export-short-landscape:col-start-1 export-short-landscape:row-start-1 export-short-landscape:whitespace-nowrap">
+            File Format
+          </span>
           {currentFormat.recommendedFormat && currentFormat.recommendedFormat !== exportFormat && (
-            <button
-              onClick={() => onExportFormatChange(currentFormat.recommendedFormat)}
-              className="btn btn-ghost btn-xs text-primary"
-            >
-              Use recommended ({currentFormat.recommendedFormat.toUpperCase()})
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => onExportFormatChange(currentFormat.recommendedFormat)}
+                className="export-recommended-hint btn btn-ghost btn-xs text-primary export-short-landscape:hidden"
+              >
+                Use recommended ({currentFormat.recommendedFormat.toUpperCase()})
+              </button>
+              <button
+                type="button"
+                onClick={() => onExportFormatChange(currentFormat.recommendedFormat)}
+                aria-label={`Use recommended ${currentFormat.recommendedFormat.toUpperCase()} format`}
+                className="hidden export-short-landscape:inline-flex btn btn-ghost btn-xs text-primary export-short-landscape:col-start-2 export-short-landscape:row-start-1 h-11 min-h-11 shrink-0 px-2"
+              >
+                Use {currentFormat.recommendedFormat.toUpperCase()}
+              </button>
+            </>
           )}
         </div>
         {/* Requirement: Grouped format selector buttons.
             Approach: DaisyUI join component for connected button group.
             Alternatives:
               - flex + gap: Replaced — join gives connected borders and semantic grouping. */}
-        <div className="join w-full">
+        <div className="join w-full export-short-landscape:col-start-3 export-short-landscape:row-start-1 export-short-landscape:min-w-0">
           {FORMAT_OPTIONS.map((opt) => (
             <button
               key={opt.id}
               onClick={() => onExportFormatChange(opt.id)}
               title={opt.description}
-              className={`btn btn-xs flex-1 join-item ${
+              className={`btn btn-xs flex-1 join-item export-short-landscape:min-h-11 ${
                 exportFormat === opt.id ? 'btn-primary' : 'btn-ghost'
               }`}
             >
@@ -591,20 +641,28 @@ export default memo(function ExportButtons({
         </div>
       </div>
 
-      {/* Primary action: Download current */}
-      <button
-        onClick={() => openExportConfirm('single')}
-        disabled={isExporting}
-        data-exporting={isExporting ? 'true' : 'false'}
-        className="btn btn-primary w-full"
-      >
-        {exportOp === 'single' ? 'Exporting...' : `Download (.${ext})`}
-      </button>
+        {/* Primary download sits under format (never sticky) so controls are never covered. */}
+        <button
+          onClick={() => openExportConfirm('single')}
+          disabled={isExporting}
+          data-exporting={isExporting ? 'true' : 'false'}
+          className="export-download-btn btn btn-primary w-full export-short-landscape:col-start-4 export-short-landscape:row-start-1 export-short-landscape:h-11 export-short-landscape:min-h-11 export-short-landscape:w-auto export-short-landscape:min-w-[6.75rem] export-short-landscape:whitespace-nowrap export-short-landscape:px-2"
+        >
+          {exportOp === 'single' ? 'Exporting...' : `Download (.${ext})`}
+        </button>
+      </div>
 
+      <div
+        className={`export-buttons-secondary min-h-0 space-y-3 border-t border-base-200 pt-2 export-short-landscape:min-w-0 export-short-landscape:pb-1 ${
+          showMoreOptions
+            ? 'export-short-landscape:flex-1 export-short-landscape:overflow-y-auto export-short-landscape:overscroll-contain'
+            : 'export-short-landscape:shrink-0'
+        }`}
+      >
       {/* More export options toggle */}
       <button
         onClick={() => setShowMoreOptions(!showMoreOptions)}
-        className="btn btn-ghost btn-xs w-full gap-1.5"
+        className="export-more-toggle btn btn-ghost btn-xs w-full min-h-11 gap-1.5"
       >
         <span>{showMoreOptions ? 'Fewer options' : 'More export options'}</span>
         <svg
@@ -750,7 +808,20 @@ export default memo(function ExportButtons({
         </div>
       )}
 
-      {/* Progress bar - always visible when active */}
+      {exportProgress && (
+        <div className="space-y-2">
+          <progress
+            className="progress progress-primary w-full"
+            value={exportProgress.current}
+            max={exportProgress.total}
+          />
+          <p className="text-sm text-center text-base-content/60">
+            Processing: {exportProgress.name}
+          </p>
+        </div>
+      )}
+      </div>
+
       <ExportConfirmModal
         isOpen={exportConfirm != null}
         onClose={() => setExportConfirm(null)}
@@ -767,24 +838,6 @@ export default memo(function ExportButtons({
         title={exportConfirm?.title ?? 'Download file'}
         innerFilesNote={exportConfirm?.innerFilesNote ?? ''}
       />
-
-      {exportProgress && (
-        <div className="space-y-2">
-          {/* Requirement: Visual export progress feedback.
-              Approach: DaisyUI progress component replaces hand-rolled div-based bar.
-              Alternatives:
-                - Custom div with bg-gradient-creative: Replaced — DaisyUI progress is semantic,
-                  accessible, and theme-aware out of the box. */}
-          <progress
-            className="progress progress-primary w-full"
-            value={exportProgress.current}
-            max={exportProgress.total}
-          />
-          <p className="text-sm text-center text-base-content/60">
-            Processing: {exportProgress.name}
-          </p>
-        </div>
-      )}
     </div>
   )
 })

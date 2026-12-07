@@ -167,6 +167,8 @@ function App() {
   const [containerWidth, setContainerWidth] = useState(600)
   const [containerHeight, setContainerHeight] = useState(400)
   const [windowHeight, setWindowHeight] = useState(window.innerHeight)
+  // Pixels of <main> covered by the fixed bottom sheet (measured), for preview scale.
+  const [mobileSheetOverlayPx, setMobileSheetOverlayPx] = useState(0)
   const [isExporting, setIsExporting] = useState(false)
   const cancelExportRef = useRef(false)
   const [showInstallModal, setShowInstallModal] = useState(false)
@@ -384,6 +386,72 @@ function App() {
     return () => resizeObserver.disconnect()
   }, [isReaderMode, isMobile])
 
+  // Requirement: Preview must refit when the sheet snap changes (dynamic export collapse).
+  // Approach: ResizeObserver on <main> and the fixed sheet; subtract measured overlap from
+  // containerHeight in the existing scale formula (sheet does not shrink flex layout).
+  // Alternatives:
+  //   - sheetSnap vh × windowHeight only: Rejected — mismatches actual sheet top after
+  //     content-fit snap and BottomSheet cap/safe-area math (preview shrank to ~35px).
+  //   - MutationObserver + timeout polling on sheet style: Rejected — ResizeObserver on the
+  //     sheet plus transform transitionend (snap animates via translateY, not border-box size).
+  useEffect(() => {
+    if (!isMobile || isReaderMode) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- sync measured overlay when leaving mobile sheet
+      setMobileSheetOverlayPx(0)
+      return
+    }
+    let sheetObserver = null
+    let mainObserver = null
+    const observedSheet = { current: null }
+
+    const measure = () => {
+      if (!mobileSheetOpen) {
+        setMobileSheetOverlayPx(0)
+        return
+      }
+      const main = previewContainerRef.current
+      const sheet = document.querySelector('[aria-label="Tab controls"]')
+      if (!main || !sheet) return
+      const mainRect = main.getBoundingClientRect()
+      const sheetTop = sheet.getBoundingClientRect().top
+      setMobileSheetOverlayPx(Math.max(0, mainRect.bottom - sheetTop))
+    }
+
+    const onSheetTransitionEnd = (event) => {
+      if (event.propertyName === 'transform') measure()
+    }
+
+    const bindSheet = () => {
+      const sheet = document.querySelector('[aria-label="Tab controls"]')
+      if (sheet === observedSheet.current) return
+      observedSheet.current?.removeEventListener('transitionend', onSheetTransitionEnd)
+      sheetObserver?.disconnect()
+      sheetObserver = null
+      observedSheet.current = sheet ?? null
+      if (!sheet) return
+      sheetObserver = new ResizeObserver(measure)
+      sheetObserver.observe(sheet)
+      sheet.addEventListener('transitionend', onSheetTransitionEnd)
+    }
+
+    measure()
+    bindSheet()
+
+    const main = previewContainerRef.current
+    if (main) {
+      mainObserver = new ResizeObserver(measure)
+      mainObserver.observe(main)
+    }
+    window.addEventListener('resize', measure)
+
+    return () => {
+      window.removeEventListener('resize', measure)
+      mainObserver?.disconnect()
+      sheetObserver?.disconnect()
+      observedSheet.current?.removeEventListener('transitionend', onSheetTransitionEnd)
+    }
+  }, [isMobile, isReaderMode, mobileSheetOpen, sheetSnap, windowHeight])
+
   // Calculate scale to auto-fit preview in container
   const previewScale = useMemo(() => {
     if (isReaderMode) {
@@ -408,13 +476,24 @@ function App() {
     const maxWidth = isMobile
       ? Math.max(containerWidth - 8, 200)
       : Math.max(containerWidth - 32, 200)
-    const visibleHeight = containerHeight - (mobileSheetOpen ? (sheetSnap / 100) * windowHeight : 0) - 8
+    const sheetOverlay = isMobile && mobileSheetOpen ? mobileSheetOverlayPx : 0
+    const visibleHeight = containerHeight - sheetOverlay - 8
     const maxHeight = isMobile
       ? Math.max(visibleHeight, 1)
       : windowHeight * 0.7
     if (!platform.width || !platform.height) return 1
     return Math.min(maxWidth / platform.width, maxHeight / platform.height, 1)
-  }, [platform, containerWidth, containerHeight, isMobile, isReaderMode, windowHeight, hasMultiplePages, mobileSheetOpen, sheetSnap])
+  }, [
+    platform,
+    containerWidth,
+    containerHeight,
+    isMobile,
+    isReaderMode,
+    windowHeight,
+    hasMultiplePages,
+    mobileSheetOpen,
+    mobileSheetOverlayPx,
+  ])
 
   const isCanvasEmpty = useMemo(() => {
     const hasImages = state.images && state.images.length > 0

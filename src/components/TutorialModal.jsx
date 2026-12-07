@@ -1,5 +1,5 @@
 // Requirement: In-app help walkthrough for new users.
-// Approach: DaisyUI modal (native <dialog>) with step navigation and dot indicators.
+// Approach: DaisyUI modal (native <dialog>) with step navigation and progress bar.
 // Alternatives:
 //   - Hand-rolled fixed overlay + backdrop-blur: Replaced — <dialog> provides
 //     native focus trapping, Escape handling, and ::backdrop pseudo-element.
@@ -228,6 +228,7 @@ export default memo(function TutorialModal({ isOpen, onClose }) {
   })
 
   const step = tutorialSteps[currentStep]
+  const stepCount = tutorialSteps.length
   const isFirst = currentStep === 0
   const isLast = currentStep === tutorialSteps.length - 1
 
@@ -255,38 +256,38 @@ export default memo(function TutorialModal({ isOpen, onClose }) {
           </button>
         </div>
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto text-base-content">
+        {/* Requirement: Short viewports must show scroll affordance when workflow callout is clipped.
+            Approach: Bottom padding + mask-scroll-fade-bottom on the scroller (Tailwind @utility).
+            Alternatives:
+              - JS scroll-hint listener: Rejected — review asked for utility-only affordance. */}
+        <div className="flex-1 min-h-0 overflow-y-auto pb-8 text-base-content mask-scroll-fade-bottom">
           {step?.content}
         </div>
 
-        {/* Footer */}
-        <div className="modal-action justify-between items-center">
-          {/* Step indicators */}
-          <div className="flex flex-wrap gap-1.5">
-            {tutorialSteps.map((_, index) => (
-              <button
-                key={index}
-                type="button"
-                onClick={() => setCurrentStep(index)}
-                className="inline-flex items-center justify-center w-2 h-2 p-0 bg-transparent"
-                title={tutorialSteps[index].title}
-                aria-label={tutorialSteps[index].title}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`w-2 h-2 rounded-full ${
-                    index === currentStep
-                      ? 'bg-primary'
-                      : 'bg-base-300'
-                  }`}
-                />
-              </button>
-            ))}
+        {/* Requirement: Step indicator fits narrow modals without clipping.
+            Approach: DaisyUI progress + “Step X of N” (8 steps — dots overflow at 320px).
+            Alternatives:
+              - Per-step dot buttons: Rejected — min 44px targets clip outside modal padding.
+              - DaisyUI steps component: Rejected — min-width 4rem per step forces horizontal scroll. */}
+        <div className="mt-4 flex flex-col gap-3 shrink-0 w-full min-w-0">
+          <div className="w-full min-w-0 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs text-base-content/70">
+              <span id="tutorial-step-status">
+                Step {currentStep + 1} of {stepCount}
+              </span>
+              <span className="truncate text-end" title={step?.title}>
+                {step?.title}
+              </span>
+            </div>
+            <progress
+              className="progress progress-primary w-full"
+              value={currentStep + 1}
+              max={stepCount}
+              aria-labelledby="tutorial-step-status"
+            />
           </div>
 
-          {/* Navigation buttons */}
-          <div className="flex gap-2">
+          <div className="modal-action mt-0 justify-end gap-2">
             {!isFirst && (
               <button
                 onClick={() => setCurrentStep(currentStep - 1)}
