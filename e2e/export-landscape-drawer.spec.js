@@ -105,15 +105,19 @@ test.describe('Export drawer short landscape @844x390', () => {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
       const contentNeed = (handle?.offsetHeight ?? 0) + exportRoot.offsetHeight + rem
       const visibleSheet = window.innerHeight - sheet.getBoundingClientRect().top
-      const canvasMain = document.querySelector('main.flex-1')
+      const surface = document.querySelector('[data-canvas-preview]')
+      const surfaceRect = surface?.getBoundingClientRect()
+      const sheetTop = sheet?.getBoundingClientRect().top ?? window.innerHeight
       return {
         slackPx: visibleSheet - contentNeed,
-        canvasHeight: canvasMain?.getBoundingClientRect().height ?? 0,
+        previewHeight: surfaceRect?.height ?? 0,
+        previewFullyAboveSheet: surfaceRect ? surfaceRect.bottom <= sheetTop + 1 : false,
       }
     })
     expect(sheetFit.slackPx).toBeLessThanOrEqual(24)
     expect(sheetFit.slackPx).toBeGreaterThanOrEqual(-4)
-    expect(sheetFit.canvasHeight).toBeGreaterThan(100)
+    expect(sheetFit.previewHeight).toBeGreaterThanOrEqual(90)
+    expect(sheetFit.previewFullyAboveSheet).toBe(true)
 
     await context.close()
   })

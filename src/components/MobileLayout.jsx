@@ -285,7 +285,11 @@ export default function MobileLayout({
         onTouchEnd={hasMultiplePages ? handleCanvasTouchEnd : undefined}
       >
         <ErrorBoundary title="Preview error" message="Failed to render preview." className="w-full h-full min-h-[200px]">
-          <div className="relative" style={{ width: platform.width * previewScale, height: platform.height * previewScale }}>
+          <div
+            data-canvas-preview
+            className="relative"
+            style={{ width: platform.width * previewScale, height: platform.height * previewScale }}
+          >
             <AdCanvas ref={canvasRef} state={state} scale={previewScale} />
             {totalCells > 1 && <CanvasCellOverlay layout={state.layout} selectedCell={safeSelectedCell} onSelectCell={setSelectedCell} onLongPress={handleCellLongPress} />}
             {cellContextMenu && (
