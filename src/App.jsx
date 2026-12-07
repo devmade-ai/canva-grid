@@ -169,6 +169,12 @@ function App() {
   const [windowHeight, setWindowHeight] = useState(window.innerHeight)
   // Pixels of <main> covered by the fixed bottom sheet (measured), for preview scale.
   const [mobileSheetOverlayPx, setMobileSheetOverlayPx] = useState(0)
+  // Short-landscape export: latched collapsed sheet overlap for preview scale floor when expanded.
+  const [mobileSheetOverlayFloorPx, setMobileSheetOverlayFloorPx] = useState(0)
+  const [exportSheetPreviewContext, setExportSheetPreviewContext] = useState({
+    shortLandscape: false,
+    moreOpen: false,
+  })
   const [isExporting, setIsExporting] = useState(false)
   const cancelExportRef = useRef(false)
   const [showInstallModal, setShowInstallModal] = useState(false)
@@ -414,7 +420,11 @@ function App() {
       if (!main || !sheet) return
       const mainRect = main.getBoundingClientRect()
       const sheetTop = sheet.getBoundingClientRect().top
-      setMobileSheetOverlayPx(Math.max(0, mainRect.bottom - sheetTop))
+      const overlayPx = Math.max(0, mainRect.bottom - sheetTop)
+      setMobileSheetOverlayPx(overlayPx)
+      if (exportSheetPreviewContext.shortLandscape && !exportSheetPreviewContext.moreOpen) {
+        setMobileSheetOverlayFloorPx(overlayPx)
+      }
     }
 
     const onSheetTransitionEnd = (event) => {
@@ -450,7 +460,22 @@ function App() {
       sheetObserver?.disconnect()
       observedSheet.current?.removeEventListener('transitionend', onSheetTransitionEnd)
     }
-  }, [isMobile, isReaderMode, mobileSheetOpen, sheetSnap, windowHeight])
+  }, [
+    isMobile,
+    isReaderMode,
+    mobileSheetOpen,
+    sheetSnap,
+    windowHeight,
+    exportSheetPreviewContext.shortLandscape,
+    exportSheetPreviewContext.moreOpen,
+  ])
+
+  useEffect(() => {
+    if (!exportSheetPreviewContext.shortLandscape) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset floor outside export short landscape
+      setMobileSheetOverlayFloorPx(0)
+    }
+  }, [exportSheetPreviewContext.shortLandscape])
 
   // Calculate scale to auto-fit preview in container
   const previewScale = useMemo(() => {
@@ -476,7 +501,18 @@ function App() {
     const maxWidth = isMobile
       ? Math.max(containerWidth - 8, 200)
       : Math.max(containerWidth - 32, 200)
-    const sheetOverlay = isMobile && mobileSheetOpen ? mobileSheetOverlayPx : 0
+    // Requirement: Short-landscape export expanded — drawer overlays preview; scale stays at collapsed overlap.
+    // Approach: Use latched collapsed overlap for maxHeight instead of live expanded overlap.
+    // Alternatives:
+    //   - Hard-coded 108px floor: Rejected — collapsed overlap is already measured each collapse.
+    let sheetOverlay = 0
+    if (isMobile && mobileSheetOpen) {
+      const useCollapsedFloor =
+        exportSheetPreviewContext.shortLandscape
+        && exportSheetPreviewContext.moreOpen
+        && mobileSheetOverlayFloorPx > 0
+      sheetOverlay = useCollapsedFloor ? mobileSheetOverlayFloorPx : mobileSheetOverlayPx
+    }
     const visibleHeight = containerHeight - sheetOverlay - 8
     const maxHeight = isMobile
       ? Math.max(visibleHeight, 1)
@@ -493,6 +529,9 @@ function App() {
     hasMultiplePages,
     mobileSheetOpen,
     mobileSheetOverlayPx,
+    mobileSheetOverlayFloorPx,
+    exportSheetPreviewContext.shortLandscape,
+    exportSheetPreviewContext.moreOpen,
   ])
 
   const isCanvasEmpty = useMemo(() => {
@@ -747,6 +786,7 @@ function App() {
         setCellContextMenu={setCellContextMenu}
         handleCellLongPress={handleCellLongPress}
         handleCellContextAction={handleCellContextAction}
+        onExportSheetPreviewContextChange={setExportSheetPreviewContext}
       />
     )
   }

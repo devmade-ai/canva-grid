@@ -150,6 +150,7 @@ export default function MobileLayout({
   setCellContextMenu,
   handleCellLongPress,
   handleCellContextAction,
+  onExportSheetPreviewContextChange,
 }) {
   // Stable callback for BurgerMenu onClose — prevents useEscapeKey from
   // re-attaching its listener every render while the menu is open.
@@ -181,6 +182,12 @@ export default function MobileLayout({
   }, [])
 
   const exportShortLandscapeSheet = activeSection === 'export' && isShortLandscape
+  useEffect(() => {
+    onExportSheetPreviewContextChange?.({
+      shortLandscape: exportShortLandscapeSheet,
+      moreOpen: exportMoreOpen,
+    })
+  }, [exportShortLandscapeSheet, exportMoreOpen, onExportSheetPreviewContextChange])
   useEffect(() => {
     if (!exportShortLandscapeSheet) return
     setSheetSnap(exportMoreOpen ? SNAP_EXPORT_SHORT_EXPANDED : exportCollapsedSnapVh)
