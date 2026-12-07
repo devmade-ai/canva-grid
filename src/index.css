@@ -155,6 +155,12 @@ textarea:not(.textarea):focus-visible {
   &:active { transform: scale(0.98); }
 }
 
+/* Scroll affordance: bottom fade so clipped overflow reads as scrollable (Tutorial modal). */
+@utility mask-scroll-fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 3rem), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 3rem), transparent 100%);
+}
+
 /* Freeform markdown text rendering within AdCanvas.
    Tailwind's preflight resets headings, lists, and other elements to plain text.
    These rules restore proper markdown formatting for rendered HTML. */

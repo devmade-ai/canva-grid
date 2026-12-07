@@ -148,4 +148,54 @@ test.describe('Export drawer short landscape @844x390', () => {
 
     await context.close()
   })
+
+  test('expanded scrolled to end: Download fully visible and primary row pinned', async ({ browser }) => {
+    const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
+    const page = await context.newPage()
+    await gotoAppReady(page)
+    await page.getByRole('button', { name: 'Export', exact: true }).click()
+    await page.getByRole('button', { name: 'More export options' }).click()
+    await expect(page.getByRole('button', { name: 'Fewer options' })).toBeVisible()
+    await page.locator('.export-buttons-secondary').evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await page.waitForTimeout(300)
+
+    const layout = await readExportLandscapeLayout(page)
+    expect(layout.sheetScrollTop).toBe(0)
+    expect(layout.downloadOk).toBe(true)
+    expect(layout.useJpgOk).toBe(true)
+    expect(layout.joinOk).toBe(true)
+    expect(layout.labelOk).toBe(true)
+    expect(layout.joinOverlapsDownload).toBe(false)
+    expect(layout.lastSecondaryAboveNav).toBe(true)
+
+    await context.close()
+  })
+
+  test('collapse after expand: preview rescales to at least 90px tall', async ({ browser }) => {
+    const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
+    const page = await context.newPage()
+    await gotoAppReady(page)
+    await page.getByRole('button', { name: 'Export', exact: true }).click()
+    await page.getByRole('button', { name: 'More export options' }).click()
+    await expect(page.getByRole('button', { name: 'Fewer options' })).toBeVisible()
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: 'Fewer options' }).click()
+    await expect(page.getByRole('button', { name: 'More export options' })).toBeVisible()
+    await page.waitForTimeout(600)
+
+    const preview = await page.evaluate(() => {
+      const surface = document.querySelector('[data-canvas-preview]')
+      const sheet = document.querySelector('[aria-label="Tab controls"]')
+      const r = surface?.getBoundingClientRect()
+      const sheetTop = sheet?.getBoundingClientRect().top ?? window.innerHeight
+      return {
+        height: r?.height ?? 0,
+        fullyAboveSheet: r ? r.bottom <= sheetTop + 1 : false,
+      }
+    })
+    expect(preview.height).toBeGreaterThanOrEqual(90)
+    expect(preview.fullyAboveSheet).toBe(true)
+
+    await context.close()
+  })
 })

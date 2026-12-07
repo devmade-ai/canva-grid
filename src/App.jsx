@@ -387,18 +387,23 @@ function App() {
   }, [isReaderMode, isMobile])
 
   // Requirement: Preview must refit when the sheet snap changes (dynamic export collapse).
-  // Approach: Measure how much of <main> the fixed sheet covers; subtract that from
+  // Approach: ResizeObserver on <main> and the fixed sheet; subtract measured overlap from
   // containerHeight in the existing scale formula (sheet does not shrink flex layout).
   // Alternatives:
   //   - sheetSnap vh × windowHeight only: Rejected — mismatches actual sheet top after
   //     content-fit snap and BottomSheet cap/safe-area math (preview shrank to ~35px).
+  //   - MutationObserver + timeout polling on sheet style: Rejected — ResizeObserver on the
+  //     sheet plus transform transitionend (snap animates via translateY, not border-box size).
   useEffect(() => {
     if (!isMobile || isReaderMode) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- sync measured overlay when leaving mobile sheet
       setMobileSheetOverlayPx(0)
       return
     }
-    let sheetMutationObserver = null
+    let sheetObserver = null
+    let mainObserver = null
+    const observedSheet = { current: null }
+
     const measure = () => {
       if (!mobileSheetOpen) {
         setMobileSheetOverlayPx(0)
@@ -411,29 +416,39 @@ function App() {
       const sheetTop = sheet.getBoundingClientRect().top
       setMobileSheetOverlayPx(Math.max(0, mainRect.bottom - sheetTop))
     }
-    const attachSheetObserver = () => {
-      const sheet = document.querySelector('[aria-label="Tab controls"]')
-      sheetMutationObserver?.disconnect()
-      sheetMutationObserver = null
-      if (!sheet) return
-      sheetMutationObserver = new MutationObserver(measure)
-      sheetMutationObserver.observe(sheet, { attributes: true, attributeFilter: ['style'] })
+
+    const onSheetTransitionEnd = (event) => {
+      if (event.propertyName === 'transform') measure()
     }
+
+    const bindSheet = () => {
+      const sheet = document.querySelector('[aria-label="Tab controls"]')
+      if (sheet === observedSheet.current) return
+      observedSheet.current?.removeEventListener('transitionend', onSheetTransitionEnd)
+      sheetObserver?.disconnect()
+      sheetObserver = null
+      observedSheet.current = sheet ?? null
+      if (!sheet) return
+      sheetObserver = new ResizeObserver(measure)
+      sheetObserver.observe(sheet)
+      sheet.addEventListener('transitionend', onSheetTransitionEnd)
+    }
+
     measure()
-    attachSheetObserver()
-    const delays = [50, 100, 200, 350, 450].map((ms) => window.setTimeout(() => {
-      measure()
-      attachSheetObserver()
-    }, ms))
-    window.addEventListener('resize', measure)
+    bindSheet()
+
     const main = previewContainerRef.current
-    const mainObserver = main ? new ResizeObserver(measure) : null
-    mainObserver?.observe(main)
+    if (main) {
+      mainObserver = new ResizeObserver(measure)
+      mainObserver.observe(main)
+    }
+    window.addEventListener('resize', measure)
+
     return () => {
-      delays.forEach(clearTimeout)
       window.removeEventListener('resize', measure)
       mainObserver?.disconnect()
-      sheetMutationObserver?.disconnect()
+      sheetObserver?.disconnect()
+      observedSheet.current?.removeEventListener('transitionend', onSheetTransitionEnd)
     }
   }, [isMobile, isReaderMode, mobileSheetOpen, sheetSnap, windowHeight])
 

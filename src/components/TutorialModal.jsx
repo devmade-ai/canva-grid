@@ -256,8 +256,11 @@ export default memo(function TutorialModal({ isOpen, onClose }) {
           </button>
         </div>
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto text-base-content">
+        {/* Requirement: Short viewports must show scroll affordance when workflow callout is clipped.
+            Approach: Bottom padding + mask-scroll-fade-bottom on the scroller (Tailwind @utility).
+            Alternatives:
+              - JS scroll-hint listener: Rejected — review asked for utility-only affordance. */}
+        <div className="flex-1 min-h-0 overflow-y-auto pb-8 text-base-content mask-scroll-fade-bottom">
           {step?.content}
         </div>
 
