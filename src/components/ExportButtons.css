@@ -1,0 +1,8 @@
+/* Export tab only: phone landscape — scroll format/secondary options, keep Download pinned. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .export-buttons-root {
+    max-height: min(48dvh, 100%);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}

@@ -23,6 +23,7 @@ import {
 import { embedExportImageMetadata } from '../utils/imageMetadata/lazy'
 import { tagExportImageBlob } from '../utils/tagExportImageBlob'
 import ExportConfirmModal from './ExportConfirmModal'
+import './ExportButtons.css'
 
 const MULTI_ZIP_INNER_NOTE =
   'Files inside the ZIP keep automatic names for each platform size.'
@@ -557,7 +558,7 @@ export default memo(function ExportButtons({
   ])
 
   return (
-    <div className="space-y-3">
+    <div className="export-buttons-root space-y-3">
       {/* Format selector */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
@@ -591,15 +592,18 @@ export default memo(function ExportButtons({
         </div>
       </div>
 
-      {/* Primary action: Download current */}
-      <button
-        onClick={() => openExportConfirm('single')}
-        disabled={isExporting}
-        data-exporting={isExporting ? 'true' : 'false'}
-        className="btn btn-primary w-full"
-      >
-        {exportOp === 'single' ? 'Exporting...' : `Download (.${ext})`}
-      </button>
+      {/* Requirement: Download visible without scroll on phone landscape export tab.
+          Approach: sticky primary + max-height scroll on .export-buttons-root (ExportButtons.css). */}
+      <div className="export-buttons-primary sticky bottom-0 z-10 bg-base-100 pt-2 border-t border-base-200">
+        <button
+          onClick={() => openExportConfirm('single')}
+          disabled={isExporting}
+          data-exporting={isExporting ? 'true' : 'false'}
+          className="btn btn-primary w-full"
+        >
+          {exportOp === 'single' ? 'Exporting...' : `Download (.${ext})`}
+        </button>
+      </div>
 
       {/* More export options toggle */}
       <button

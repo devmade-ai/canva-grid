@@ -260,33 +260,35 @@ export default memo(function TutorialModal({ isOpen, onClose }) {
           {step?.content}
         </div>
 
-        {/* Footer */}
-        <div className="modal-action justify-between items-center">
-          {/* Step indicators */}
-          <div className="flex flex-wrap gap-1.5">
+        {/* Footer: dots on their own row so 8 steps stay one line at 320–360px */}
+        <div className="mt-4 flex flex-col gap-3 shrink-0">
+          <div
+            className="flex flex-nowrap justify-center gap-0.5 min-w-0 px-1"
+            role="tablist"
+            aria-label="Tutorial steps"
+          >
             {tutorialSteps.map((_, index) => (
               <button
                 key={index}
                 type="button"
+                role="tab"
+                aria-selected={index === currentStep}
                 onClick={() => setCurrentStep(index)}
-                className="inline-flex items-center justify-center w-2 h-2 p-0 bg-transparent"
+                className="btn btn-ghost btn-circle min-h-8 min-w-8 h-8 w-8 p-0 shrink-0"
                 title={tutorialSteps[index].title}
-                aria-label={tutorialSteps[index].title}
+                aria-label={`Step ${index + 1}: ${tutorialSteps[index].title}`}
               >
                 <span
                   aria-hidden="true"
-                  className={`w-2 h-2 rounded-full ${
-                    index === currentStep
-                      ? 'bg-primary'
-                      : 'bg-base-300'
+                  className={`rounded-full size-1.5 sm:size-2 ${
+                    index === currentStep ? 'bg-primary' : 'bg-base-300'
                   }`}
                 />
               </button>
             ))}
           </div>
 
-          {/* Navigation buttons */}
-          <div className="flex gap-2">
+          <div className="modal-action mt-0 justify-end gap-2">
             {!isFirst && (
               <button
                 onClick={() => setCurrentStep(currentStep - 1)}
