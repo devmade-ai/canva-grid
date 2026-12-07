@@ -23,7 +23,6 @@ import {
 import { embedExportImageMetadata } from '../utils/imageMetadata/lazy'
 import { tagExportImageBlob } from '../utils/tagExportImageBlob'
 import ExportConfirmModal from './ExportConfirmModal'
-import './ExportButtons.css'
 
 const MULTI_ZIP_INNER_NOTE =
   'Files inside the ZIP keep automatic names for each platform size.'
@@ -559,25 +558,38 @@ export default memo(function ExportButtons({
 
   return (
     <div className="export-buttons-root flex flex-col gap-3 min-h-0">
-      <div className="export-buttons-primary space-y-3 shrink-0">
+      <div className="export-buttons-primary shrink-0 space-y-3 export-short-landscape:grid export-short-landscape:grid-cols-[auto_auto_1fr_auto] export-short-landscape:items-center export-short-landscape:gap-x-1.5 export-short-landscape:space-y-0">
       {/* Format selector */}
-      <div className="export-format-group space-y-1.5">
-        <div className="export-format-header flex items-center justify-between">
-          <span className="export-format-label text-xs font-medium text-base-content/70">File Format</span>
+      <div className="export-format-group space-y-1.5 export-short-landscape:contents">
+        <div className="export-format-header flex items-center justify-between export-short-landscape:contents">
+          <span className="export-format-label text-xs font-medium text-base-content/70 export-short-landscape:col-start-1 export-short-landscape:row-start-1 export-short-landscape:whitespace-nowrap">
+            File Format
+          </span>
           {currentFormat.recommendedFormat && currentFormat.recommendedFormat !== exportFormat && (
-            <button
-              onClick={() => onExportFormatChange(currentFormat.recommendedFormat)}
-              className="export-recommended-hint btn btn-ghost btn-xs text-primary"
-            >
-              Use recommended ({currentFormat.recommendedFormat.toUpperCase()})
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => onExportFormatChange(currentFormat.recommendedFormat)}
+                className="export-recommended-hint btn btn-ghost btn-xs text-primary export-short-landscape:hidden"
+              >
+                Use recommended ({currentFormat.recommendedFormat.toUpperCase()})
+              </button>
+              <button
+                type="button"
+                onClick={() => onExportFormatChange(currentFormat.recommendedFormat)}
+                aria-label={`Use recommended ${currentFormat.recommendedFormat.toUpperCase()} format`}
+                className="hidden export-short-landscape:inline-flex btn btn-ghost btn-xs text-primary export-short-landscape:col-start-2 export-short-landscape:row-start-1 h-8 min-h-8 shrink-0 px-2"
+              >
+                Use {currentFormat.recommendedFormat.toUpperCase()}
+              </button>
+            </>
           )}
         </div>
         {/* Requirement: Grouped format selector buttons.
             Approach: DaisyUI join component for connected button group.
             Alternatives:
               - flex + gap: Replaced — join gives connected borders and semantic grouping. */}
-        <div className="join w-full">
+        <div className="join w-full export-short-landscape:col-start-3 export-short-landscape:row-start-1 export-short-landscape:min-w-0">
           {FORMAT_OPTIONS.map((opt) => (
             <button
               key={opt.id}
@@ -598,13 +610,13 @@ export default memo(function ExportButtons({
           onClick={() => openExportConfirm('single')}
           disabled={isExporting}
           data-exporting={isExporting ? 'true' : 'false'}
-          className="export-download-btn btn btn-primary w-full"
+          className="export-download-btn btn btn-primary w-full export-short-landscape:col-start-4 export-short-landscape:row-start-1 export-short-landscape:w-auto export-short-landscape:min-w-[6.75rem] export-short-landscape:whitespace-nowrap export-short-landscape:px-2"
         >
           {exportOp === 'single' ? 'Exporting...' : `Download (.${ext})`}
         </button>
       </div>
 
-      <div className="export-buttons-secondary min-h-0 space-y-3 border-t border-base-200 pt-2">
+      <div className="export-buttons-secondary min-h-0 space-y-3 border-t border-base-200 pt-2 export-short-landscape:max-h-[4.5rem] export-short-landscape:overflow-y-auto export-short-landscape:overscroll-contain">
       {/* More export options toggle */}
       <button
         onClick={() => setShowMoreOptions(!showMoreOptions)}

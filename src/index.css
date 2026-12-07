@@ -14,6 +14,9 @@
    Both are set together by useDarkMode.js. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Export drawer: phone landscape with limited vertical space (matches BottomSheet half-snap). */
+@custom-variant export-short-landscape (@media (orientation: landscape) and (max-height: 500px));
+
 /* Requirement: Preserve custom fonts and design tokens from old tailwind.config.js.
    Approach: @theme block replaces the old theme.extend section.
    Only tokens actually used in components are carried forward. */
