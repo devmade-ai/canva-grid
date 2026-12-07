@@ -22,6 +22,7 @@ import {
 } from '../utils/exportHelpers'
 import { embedExportImageMetadata } from '../utils/imageMetadata/lazy'
 import { tagExportImageBlob } from '../utils/tagExportImageBlob'
+import { measureExportCollapsedScrollerNeedPx } from '../utils/exportSheetSnap'
 import ExportConfirmModal from './ExportConfirmModal'
 
 const MULTI_ZIP_INNER_NOTE =
@@ -39,6 +40,8 @@ export default memo(function ExportButtons({
   onSetActivePage,
   onMoreOptionsChange,
   onCollapsedContentHeightChange,
+  /** When set with onMoreOptionsChange, MobileLayout owns more-options open state. */
+  moreOptionsOpen,
 }) {
   const { addToast } = useToast()
   const [isExporting, setIsExporting] = useState(false)
@@ -53,23 +56,46 @@ export default memo(function ExportButtons({
   // PDF quality maps to pixelRatio for capture. Print formats always use 1x regardless.
   const [pdfQuality, setPdfQuality] = useState('standard')
   const [showPdfQuality, setShowPdfQuality] = useState(false)
-  const [showMoreOptions, setShowMoreOptions] = useState(false)
+  const [internalMoreOpen, setInternalMoreOpen] = useState(false)
+  const moreOptionsControlled = typeof moreOptionsOpen === 'boolean'
+  const showMoreOptions = moreOptionsControlled ? moreOptionsOpen : internalMoreOpen
+  const setShowMoreOptions = useCallback((next) => {
+    const value = typeof next === 'function' ? next(showMoreOptions) : next
+    if (moreOptionsControlled) {
+      onMoreOptionsChange?.(value)
+    } else {
+      setInternalMoreOpen(value)
+      onMoreOptionsChange?.(value)
+    }
+  }, [moreOptionsControlled, onMoreOptionsChange, showMoreOptions])
   const exportRootRef = useRef(null)
-  useEffect(() => {
-    onMoreOptionsChange?.(showMoreOptions)
-  }, [showMoreOptions, onMoreOptionsChange])
+  const collapsedShortLandscapeMetricsRef = useRef(null)
   useEffect(() => {
     const el = exportRootRef.current
     if (!el || !onCollapsedContentHeightChange) return
     const mq = window.matchMedia('(orientation: landscape) and (max-height: 500px)')
     const report = () => {
-      if (!mq.matches || showMoreOptions) return
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+      if (!mq.matches) {
+        collapsedShortLandscapeMetricsRef.current = null
+        return
+      }
       const handle = document.querySelector('[data-sheet-handle]')
-      onCollapsedContentHeightChange({
-        exportScrollerNeedPx: el.offsetHeight + rem,
-        handlePx: handle?.offsetHeight ?? 0,
-      })
+      const handlePx = handle?.offsetHeight ?? 0
+      if (!showMoreOptions) {
+        collapsedShortLandscapeMetricsRef.current = {
+          exportScrollerNeedPx: measureExportCollapsedScrollerNeedPx(el, { moreOpen: false }),
+          handlePx,
+        }
+      } else if (!collapsedShortLandscapeMetricsRef.current) {
+        // Rotate-to-landscape while expanded: no collapsed observation yet.
+        collapsedShortLandscapeMetricsRef.current = {
+          exportScrollerNeedPx: measureExportCollapsedScrollerNeedPx(el, { moreOpen: true }),
+          handlePx,
+        }
+      }
+      if (collapsedShortLandscapeMetricsRef.current) {
+        onCollapsedContentHeightChange(collapsedShortLandscapeMetricsRef.current)
+      }
     }
     report()
     const ro = new ResizeObserver(() => requestAnimationFrame(report))
@@ -79,7 +105,7 @@ export default memo(function ExportButtons({
       ro.disconnect()
       mq.removeEventListener('change', report)
     }
-  }, [showMoreOptions, onCollapsedContentHeightChange])
+  }, [showMoreOptions, onCollapsedContentHeightChange, onMoreOptionsChange])
   // Requirement: Abort in-flight multi-page/PDF exports if component unmounts or user cancels.
   // Approach: Ref checked in the export loop between page captures.
   // The external cancelExportRef (from App) lets the overlay Cancel button abort exports too.
@@ -653,6 +679,7 @@ export default memo(function ExportButtons({
       </div>
 
       <div
+        data-export-secondary
         className={`export-buttons-secondary min-h-0 space-y-3 border-t border-base-200 pt-2 export-short-landscape:min-w-0 export-short-landscape:pb-1 ${
           showMoreOptions
             ? 'export-short-landscape:flex-1 export-short-landscape:overflow-y-auto export-short-landscape:overscroll-contain'

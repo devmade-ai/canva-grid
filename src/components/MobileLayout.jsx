@@ -13,7 +13,7 @@ import ContextBar from './ContextBar'
 import ExportButtons from './ExportButtons'
 import EmptyStateGuide from './EmptyStateGuide'
 import BottomSheet, { SNAP_EXPORT_SHORT_EXPANDED, SNAP_HALF } from './BottomSheet'
-import { snapVhForExportContentPx } from '../utils/exportSheetSnap'
+import { measureExportCollapsedScrollerNeedPx, snapVhForExportContentPx } from '../utils/exportSheetSnap'
 import MobileNav from './MobileNav'
 import BurgerMenu from './BurgerMenu'
 import ViewportFrame from './ViewportFrame'
@@ -150,6 +150,7 @@ export default function MobileLayout({
   setCellContextMenu,
   handleCellLongPress,
   handleCellContextAction,
+  onExportSheetPreviewContextChange,
 }) {
   // Stable callback for BurgerMenu onClose — prevents useEscapeKey from
   // re-attaching its listener every render while the menu is open.
@@ -182,9 +183,43 @@ export default function MobileLayout({
 
   const exportShortLandscapeSheet = activeSection === 'export' && isShortLandscape
   useEffect(() => {
+    if (activeSection !== 'export') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- export options are tab-local
+      setExportMoreOpen(false)
+    }
+  }, [activeSection])
+  useEffect(() => {
+    onExportSheetPreviewContextChange?.({
+      shortLandscape: exportShortLandscapeSheet,
+      moreOpen: exportMoreOpen,
+      collapsedSnapVh: exportShortLandscapeSheet ? exportCollapsedSnapVh : null,
+    })
+  }, [
+    exportShortLandscapeSheet,
+    exportMoreOpen,
+    exportCollapsedSnapVh,
+    onExportSheetPreviewContextChange,
+  ])
+  useEffect(() => {
     if (!exportShortLandscapeSheet) return
     setSheetSnap(exportMoreOpen ? SNAP_EXPORT_SHORT_EXPANDED : exportCollapsedSnapVh)
   }, [exportShortLandscapeSheet, exportMoreOpen, exportCollapsedSnapVh, setSheetSnap])
+
+  // Requirement: Collapsed snap for preview floor must exist before first collapsed frame (rotate while expanded).
+  useEffect(() => {
+    if (!exportShortLandscapeSheet) return
+    const refreshCollapsedSnap = () => {
+      const root = document.querySelector('.export-buttons-root')
+      const handle = document.querySelector('[data-sheet-handle]')
+      if (!root || !handle) return
+      const scrollerNeedPx = measureExportCollapsedScrollerNeedPx(root, { moreOpen: exportMoreOpen })
+      setExportCollapsedSnapVh(snapVhForExportContentPx(scrollerNeedPx, handle.offsetHeight))
+    }
+    refreshCollapsedSnap()
+    const mq = window.matchMedia('(orientation: landscape) and (max-height: 500px)')
+    mq.addEventListener('change', refreshCollapsedSnap)
+    return () => mq.removeEventListener('change', refreshCollapsedSnap)
+  }, [exportShortLandscapeSheet, exportMoreOpen])
 
   return (
     <ViewportFrame nav className="bg-base-200">
@@ -343,6 +378,7 @@ export default function MobileLayout({
           <ExportButtons
             canvasRef={canvasRef} state={state} onPlatformChange={setPlatform} onExportFormatChange={setExportFormat}
             onExportingChange={setIsExporting} onCreatorNameChange={setCreatorName} cancelExportRef={cancelExportRef} pageCount={pageCount} onSetActivePage={setActivePage}
+            moreOptionsOpen={exportMoreOpen}
             onMoreOptionsChange={setExportMoreOpen}
             onCollapsedContentHeightChange={
               exportShortLandscapeSheet ? handleExportCollapsedHeight : undefined
