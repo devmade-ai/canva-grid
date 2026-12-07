@@ -38,6 +38,7 @@ export default memo(function ExportButtons({
   pageCount = 1,
   onSetActivePage,
   onMoreOptionsChange,
+  onCollapsedContentHeightChange,
 }) {
   const { addToast } = useToast()
   const [isExporting, setIsExporting] = useState(false)
@@ -53,9 +54,32 @@ export default memo(function ExportButtons({
   const [pdfQuality, setPdfQuality] = useState('standard')
   const [showPdfQuality, setShowPdfQuality] = useState(false)
   const [showMoreOptions, setShowMoreOptions] = useState(false)
+  const exportRootRef = useRef(null)
   useEffect(() => {
     onMoreOptionsChange?.(showMoreOptions)
   }, [showMoreOptions, onMoreOptionsChange])
+  useEffect(() => {
+    const el = exportRootRef.current
+    if (!el || !onCollapsedContentHeightChange) return
+    const mq = window.matchMedia('(orientation: landscape) and (max-height: 500px)')
+    const report = () => {
+      if (!mq.matches || showMoreOptions) return
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+      const handle = document.querySelector('[data-sheet-handle]')
+      onCollapsedContentHeightChange({
+        exportScrollerNeedPx: el.offsetHeight + rem,
+        handlePx: handle?.offsetHeight ?? 0,
+      })
+    }
+    report()
+    const ro = new ResizeObserver(() => requestAnimationFrame(report))
+    ro.observe(el)
+    mq.addEventListener('change', report)
+    return () => {
+      ro.disconnect()
+      mq.removeEventListener('change', report)
+    }
+  }, [showMoreOptions, onCollapsedContentHeightChange])
   // Requirement: Abort in-flight multi-page/PDF exports if component unmounts or user cancels.
   // Approach: Ref checked in the export loop between page captures.
   // The external cancelExportRef (from App) lets the overlay Cancel button abort exports too.
@@ -560,8 +584,15 @@ export default memo(function ExportButtons({
     executeExportMultiple,
   ])
 
+  const exportShortLandscapeFill = showMoreOptions
+    ? 'export-short-landscape:h-full export-short-landscape:min-h-0 export-short-landscape:flex-1 export-short-landscape:overflow-hidden'
+    : 'export-short-landscape:shrink-0 export-short-landscape:pb-[calc(var(--nav-height)+var(--safe-bottom))]'
+
   return (
-    <div className="export-buttons-root flex min-h-0 min-w-0 flex-col gap-3 export-short-landscape:h-full export-short-landscape:min-h-0 export-short-landscape:flex-1 export-short-landscape:gap-2 export-short-landscape:overflow-hidden">
+    <div
+      ref={exportRootRef}
+      className={`export-buttons-root flex min-h-0 min-w-0 flex-col gap-3 export-short-landscape:gap-2 ${exportShortLandscapeFill}`}
+    >
       {/* Requirement: Short landscape — primary stays fixed height; only secondary scrolls (sheet scroller must not swallow the row). */}
       <div className="export-buttons-primary shrink-0 space-y-3 export-short-landscape:grid export-short-landscape:grid-cols-[auto_auto_1fr_auto] export-short-landscape:items-center export-short-landscape:gap-x-1.5 export-short-landscape:min-w-0 export-short-landscape:space-y-0">
       {/* Format selector */}
@@ -621,7 +652,13 @@ export default memo(function ExportButtons({
         </button>
       </div>
 
-      <div className="export-buttons-secondary min-h-0 space-y-3 border-t border-base-200 pt-2 export-short-landscape:min-w-0 export-short-landscape:flex-1 export-short-landscape:overflow-y-auto export-short-landscape:overscroll-contain export-short-landscape:pb-1">
+      <div
+        className={`export-buttons-secondary min-h-0 space-y-3 border-t border-base-200 pt-2 export-short-landscape:min-w-0 export-short-landscape:pb-1 ${
+          showMoreOptions
+            ? 'export-short-landscape:flex-1 export-short-landscape:overflow-y-auto export-short-landscape:overscroll-contain'
+            : 'export-short-landscape:shrink-0'
+        }`}
+      >
       {/* More export options toggle */}
       <button
         onClick={() => setShowMoreOptions(!showMoreOptions)}

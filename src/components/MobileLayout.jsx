@@ -12,10 +12,8 @@ import AdCanvas from './AdCanvas'
 import ContextBar from './ContextBar'
 import ExportButtons from './ExportButtons'
 import EmptyStateGuide from './EmptyStateGuide'
-import BottomSheet, {
-  SNAP_EXPORT_SHORT_COLLAPSED,
-  SNAP_EXPORT_SHORT_EXPANDED,
-} from './BottomSheet'
+import BottomSheet, { SNAP_EXPORT_SHORT_EXPANDED, SNAP_HALF } from './BottomSheet'
+import { snapVhForExportContentPx } from '../utils/exportSheetSnap'
 import MobileNav from './MobileNav'
 import BurgerMenu from './BurgerMenu'
 import ViewportFrame from './ViewportFrame'
@@ -170,6 +168,10 @@ export default function MobileLayout({
 
   const [isShortLandscape, setIsShortLandscape] = useState(false)
   const [exportMoreOpen, setExportMoreOpen] = useState(false)
+  const [exportCollapsedSnapVh, setExportCollapsedSnapVh] = useState(SNAP_HALF)
+  const handleExportCollapsedHeight = useCallback(({ exportScrollerNeedPx, handlePx }) => {
+    setExportCollapsedSnapVh(snapVhForExportContentPx(exportScrollerNeedPx, handlePx))
+  }, [])
   useEffect(() => {
     const mq = window.matchMedia('(orientation: landscape) and (max-height: 500px)')
     const update = () => setIsShortLandscape(mq.matches)
@@ -181,8 +183,8 @@ export default function MobileLayout({
   const exportShortLandscapeSheet = activeSection === 'export' && isShortLandscape
   useEffect(() => {
     if (!exportShortLandscapeSheet) return
-    setSheetSnap(exportMoreOpen ? SNAP_EXPORT_SHORT_EXPANDED : SNAP_EXPORT_SHORT_COLLAPSED)
-  }, [exportShortLandscapeSheet, exportMoreOpen, setSheetSnap])
+    setSheetSnap(exportMoreOpen ? SNAP_EXPORT_SHORT_EXPANDED : exportCollapsedSnapVh)
+  }, [exportShortLandscapeSheet, exportMoreOpen, exportCollapsedSnapVh, setSheetSnap])
 
   return (
     <ViewportFrame nav className="bg-base-200">
@@ -325,13 +327,22 @@ export default function MobileLayout({
         onClose={closeMobileSheet}
         snapPoint={sheetSnap}
         onSnapChange={setSheetSnap}
-        contentScrollMode={exportShortLandscapeSheet ? 'child' : 'default'}
+        contentScrollMode={
+          exportShortLandscapeSheet
+            ? exportMoreOpen
+              ? 'child'
+              : 'fit'
+            : 'default'
+        }
       >
         {activeSection === 'export' ? (
           <ExportButtons
             canvasRef={canvasRef} state={state} onPlatformChange={setPlatform} onExportFormatChange={setExportFormat}
             onExportingChange={setIsExporting} onCreatorNameChange={setCreatorName} cancelExportRef={cancelExportRef} pageCount={pageCount} onSetActivePage={setActivePage}
             onMoreOptionsChange={setExportMoreOpen}
+            onCollapsedContentHeightChange={
+              exportShortLandscapeSheet ? handleExportCollapsedHeight : undefined
+            }
           />
         ) : tabContent}
       </BottomSheet>

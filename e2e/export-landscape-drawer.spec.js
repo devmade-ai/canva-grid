@@ -86,7 +86,7 @@ test.describe('Export drawer short landscape @844x390', () => {
     await gotoAppReady(page)
     await page.getByRole('button', { name: 'Export', exact: true }).click()
     await page.getByRole('button', { name: /^Download \(\./ }).waitFor({ state: 'visible' })
-    await page.waitForTimeout(400)
+    await page.waitForTimeout(600)
 
     const layout = await readExportLandscapeLayout(page)
 
@@ -97,6 +97,23 @@ test.describe('Export drawer short landscape @844x390', () => {
     expect(layout.labelOk).toBe(true)
     expect(layout.toggleOk).toBe(true)
     expect(layout.toggleOverlapsDownload).toBe(false)
+
+    const sheetFit = await page.evaluate(() => {
+      const sheet = document.querySelector('[aria-label="Tab controls"]')
+      const exportRoot = document.querySelector('.export-buttons-root')
+      const handle = document.querySelector('[data-sheet-handle]')
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+      const contentNeed = (handle?.offsetHeight ?? 0) + exportRoot.offsetHeight + rem
+      const visibleSheet = window.innerHeight - sheet.getBoundingClientRect().top
+      const canvasMain = document.querySelector('main.flex-1')
+      return {
+        slackPx: visibleSheet - contentNeed,
+        canvasHeight: canvasMain?.getBoundingClientRect().height ?? 0,
+      }
+    })
+    expect(sheetFit.slackPx).toBeLessThanOrEqual(24)
+    expect(sheetFit.slackPx).toBeGreaterThanOrEqual(-4)
+    expect(sheetFit.canvasHeight).toBeGreaterThan(100)
 
     await context.close()
   })

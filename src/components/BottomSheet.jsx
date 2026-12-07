@@ -18,8 +18,6 @@ import { useRef, useEffect, useCallback } from 'react'
 export const SNAP_CLOSED = 0
 export const SNAP_HALF = 45
 export const SNAP_FULL = 80
-// Short landscape export drawer: half-snap leaves ~60px for content — clips the primary row.
-export const SNAP_EXPORT_SHORT_COLLAPSED = 68
 export const SNAP_EXPORT_SHORT_EXPANDED = SNAP_FULL
 
 // Easing curve for snap animations — extracted for consistency.
@@ -239,7 +237,10 @@ export default function BottomSheet({
   }, [snapToNearest])
 
   const contentMaxHeight = `max(0px, calc(min(${SNAP_FULL}vh, var(--app-height) - ${SHEET_CAP_REM}rem) - ${SNAP_FULL - effectiveSnap}vh - ${HANDLE_AND_NAV_REM}rem - var(--safe-bottom)))`
+  // child: export expanded — fixed scroller height, inner secondary scrolls.
+  // fit: export collapsed short landscape — scroller shrink-wraps; snap comes from measured chrome.
   const childFillsHeight = contentScrollMode === 'child'
+  const fitContent = contentScrollMode === 'fit'
 
   if (!isOpen) return null
 
@@ -279,14 +280,20 @@ export default function BottomSheet({
       <div
         ref={contentRef}
         className={
-          childFillsHeight
-            ? 'flex min-h-0 flex-col overflow-hidden overscroll-contain px-4 pb-4'
-            : 'overflow-y-auto overscroll-contain px-4 pb-4'
+          fitContent
+            ? 'overscroll-contain px-4 pb-4'
+            : childFillsHeight
+              ? 'flex min-h-0 flex-col overflow-hidden overscroll-contain px-4 pb-4'
+              : 'overflow-y-auto overscroll-contain px-4 pb-4'
         }
-        style={{
-          maxHeight: contentMaxHeight,
-          ...(childFillsHeight ? { height: contentMaxHeight } : {}),
-        }}
+        style={
+          fitContent
+            ? undefined
+            : {
+                maxHeight: contentMaxHeight,
+                ...(childFillsHeight ? { height: contentMaxHeight } : {}),
+              }
+        }
       >
         {children}
       </div>
