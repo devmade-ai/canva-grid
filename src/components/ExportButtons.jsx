@@ -42,6 +42,8 @@ export default memo(function ExportButtons({
   onCollapsedContentHeightChange,
   /** When set with onMoreOptionsChange, MobileLayout owns more-options open state. */
   moreOptionsOpen,
+  /** Short landscape export — one compact row (React-driven so rotation updates reliably). */
+  compactLandscapeExport = false,
 }) {
   const { addToast } = useToast()
   const [isExporting, setIsExporting] = useState(false)
@@ -610,97 +612,144 @@ export default memo(function ExportButtons({
     executeExportMultiple,
   ])
 
-  const exportShortLandscapeFill = showMoreOptions
-    ? 'export-short-landscape:h-full export-short-landscape:min-h-0 export-short-landscape:flex-1 export-short-landscape:overflow-hidden'
-    : 'export-short-landscape:shrink-0 export-short-landscape:pb-[calc(var(--nav-height)+var(--safe-bottom))]'
+  const exportShortLandscapeFill = compactLandscapeExport
+    ? showMoreOptions
+      ? 'h-full min-h-0 flex-1 overflow-hidden'
+      : 'shrink-0'
+    : ''
+
+  const moreToggleChevron = (
+    <svg
+      className={`w-4 h-4 transition-transform ${showMoreOptions ? 'rotate-180' : ''}`}
+      fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+    </svg>
+  )
 
   return (
     <div
       ref={exportRootRef}
-      className={`export-buttons-root flex min-h-0 min-w-0 flex-col gap-3 export-short-landscape:gap-2 ${exportShortLandscapeFill}`}
+      className={`export-buttons-root flex min-h-0 min-w-0 flex-col ${compactLandscapeExport ? 'gap-0' : 'gap-3'} ${exportShortLandscapeFill}`}
     >
-      {/* Requirement: Short landscape — primary stays fixed height; only secondary scrolls (sheet scroller must not swallow the row). */}
-      <div className="export-buttons-primary shrink-0 space-y-3 export-short-landscape:grid export-short-landscape:grid-cols-[auto_auto_1fr_auto] export-short-landscape:items-center export-short-landscape:gap-x-1.5 export-short-landscape:min-w-0 export-short-landscape:space-y-0">
-      {/* Format selector */}
-      <div className="export-format-group space-y-1.5 export-short-landscape:contents">
-        <div className="export-format-header flex items-center justify-between export-short-landscape:contents">
-          <span className="export-format-label text-xs font-medium text-base-content/70 export-short-landscape:col-start-1 export-short-landscape:row-start-1 export-short-landscape:whitespace-nowrap">
-            File Format
-          </span>
-          {currentFormat.recommendedFormat && currentFormat.recommendedFormat !== exportFormat && (
-            <>
-              <button
-                type="button"
-                onClick={() => onExportFormatChange(currentFormat.recommendedFormat)}
-                className="export-recommended-hint btn btn-ghost btn-xs text-primary export-short-landscape:hidden"
-              >
-                Use recommended ({currentFormat.recommendedFormat.toUpperCase()})
-              </button>
-              <button
-                type="button"
-                onClick={() => onExportFormatChange(currentFormat.recommendedFormat)}
-                aria-label={`Use recommended ${currentFormat.recommendedFormat.toUpperCase()} format`}
-                className="hidden export-short-landscape:inline-flex btn btn-ghost btn-xs text-primary export-short-landscape:col-start-2 export-short-landscape:row-start-1 h-11 min-h-11 shrink-0 px-2"
-              >
-                Use {currentFormat.recommendedFormat.toUpperCase()}
-              </button>
-            </>
-          )}
+      {/* Requirement: Short landscape collapsed = one ~56–64px row (+ handle); portrait stays stacked. */}
+      <div className={`export-buttons-primary shrink-0 ${compactLandscapeExport ? 'space-y-0' : 'space-y-3'}`}>
+        <div className={compactLandscapeExport ? 'hidden' : 'space-y-3'}>
+          <div className="export-format-group space-y-1.5">
+            <div className="export-format-header flex items-center justify-between">
+              <span className="export-format-label text-xs font-medium text-base-content/70">
+                File Format
+              </span>
+              {currentFormat.recommendedFormat && currentFormat.recommendedFormat !== exportFormat && (
+                <button
+                  type="button"
+                  onClick={() => onExportFormatChange(currentFormat.recommendedFormat)}
+                  className="export-recommended-hint btn btn-ghost btn-xs text-primary"
+                >
+                  Use recommended ({currentFormat.recommendedFormat.toUpperCase()})
+                </button>
+              )}
+            </div>
+            <div className="join w-full">
+              {FORMAT_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  onClick={() => onExportFormatChange(opt.id)}
+                  title={opt.description}
+                  className={`btn btn-xs flex-1 join-item ${exportFormat === opt.id ? 'btn-primary' : 'btn-ghost'}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button
+            onClick={() => openExportConfirm('single')}
+            disabled={isExporting}
+            data-exporting={isExporting ? 'true' : 'false'}
+            className="export-download-btn btn btn-primary w-full"
+          >
+            {exportOp === 'single' ? 'Exporting...' : `Download (.${ext})`}
+          </button>
         </div>
-        {/* Requirement: Grouped format selector buttons.
-            Approach: DaisyUI join component for connected button group.
-            Alternatives:
-              - flex + gap: Replaced — join gives connected borders and semantic grouping. */}
-        <div className="join w-full export-short-landscape:col-start-3 export-short-landscape:row-start-1 export-short-landscape:min-w-0">
-          {FORMAT_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              onClick={() => onExportFormatChange(opt.id)}
-              title={opt.description}
-              className={`btn btn-xs flex-1 join-item export-short-landscape:min-h-11 ${
-                exportFormat === opt.id ? 'btn-primary' : 'btn-ghost'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
 
-        {/* Primary download sits under format (never sticky) so controls are never covered. */}
-        <button
-          onClick={() => openExportConfirm('single')}
-          disabled={isExporting}
-          data-exporting={isExporting ? 'true' : 'false'}
-          className="export-download-btn btn btn-primary w-full export-short-landscape:col-start-4 export-short-landscape:row-start-1 export-short-landscape:h-11 export-short-landscape:min-h-11 export-short-landscape:w-auto export-short-landscape:min-w-[6.75rem] export-short-landscape:whitespace-nowrap export-short-landscape:px-2"
+        <div
+          data-export-compact-primary
+          className={
+            compactLandscapeExport
+              ? 'flex items-center gap-1 min-h-10 w-full min-w-0'
+              : 'hidden'
+          }
         >
-          {exportOp === 'single' ? 'Exporting...' : `Download (.${ext})`}
-        </button>
+          <div className="join min-w-0 flex-1 shrink">
+            {FORMAT_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onExportFormatChange(opt.id)}
+                title={opt.description}
+                aria-label={`Select ${opt.label} format`}
+                data-testid={`export-format-${opt.id}`}
+                className={`btn btn-xs join-item min-h-11 min-w-11 flex-1 px-1 ${
+                  exportFormat === opt.id ? 'btn-primary' : 'btn-ghost'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {currentFormat.recommendedFormat && currentFormat.recommendedFormat !== exportFormat && (
+            <button
+              type="button"
+              onClick={() => onExportFormatChange(currentFormat.recommendedFormat)}
+              aria-label={`Use recommended ${currentFormat.recommendedFormat.toUpperCase()} format`}
+              className="btn btn-ghost btn-xs min-h-10 shrink-0 px-1.5 text-primary"
+            >
+              Use {currentFormat.recommendedFormat.toUpperCase()}
+            </button>
+          )}
+          <button
+            onClick={() => openExportConfirm('single')}
+            disabled={isExporting}
+            data-exporting={isExporting ? 'true' : 'false'}
+            className="export-download-btn btn btn-primary btn-sm min-h-10 shrink-0 px-2"
+            aria-label={`Download .${ext} file`}
+          >
+            {exportOp === 'single' ? 'Exporting...' : 'Download'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowMoreOptions(!showMoreOptions)}
+            className="export-more-toggle btn btn-ghost btn-square min-h-10 min-w-10 shrink-0"
+            aria-expanded={showMoreOptions}
+            aria-label={showMoreOptions ? 'Fewer options' : 'More export options'}
+          >
+            {moreToggleChevron}
+          </button>
+        </div>
       </div>
 
       <div
         data-export-secondary
-        className={`export-buttons-secondary min-h-0 space-y-3 border-t border-base-200 pt-2 export-short-landscape:min-w-0 export-short-landscape:pb-1 ${
-          showMoreOptions
-            ? 'export-short-landscape:flex-1 export-short-landscape:overflow-y-auto export-short-landscape:overscroll-contain'
-            : 'export-short-landscape:shrink-0'
+        className={`export-buttons-secondary min-h-0 space-y-3 border-t border-base-200 pt-2 ${
+          compactLandscapeExport ? 'min-w-0 pb-1' : ''
+        } ${
+          compactLandscapeExport
+            ? showMoreOptions
+              ? 'flex flex-1 flex-col overflow-y-auto overscroll-contain'
+              : 'hidden'
+            : ''
         }`}
       >
-      {/* More export options toggle */}
       <button
+        type="button"
         onClick={() => setShowMoreOptions(!showMoreOptions)}
-        className="export-more-toggle btn btn-ghost btn-xs w-full min-h-11 gap-1.5"
+        className={`export-more-toggle btn btn-ghost btn-xs w-full min-h-11 gap-1.5 ${compactLandscapeExport ? 'hidden' : ''}`}
       >
         <span>{showMoreOptions ? 'Fewer options' : 'More export options'}</span>
-        <svg
-          className={`w-3 h-3 transition-transform ${showMoreOptions ? 'rotate-180' : ''}`}
-          fill="none" viewBox="0 0 24 24" stroke="currentColor"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
+        {moreToggleChevron}
       </button>
 
-      {/* Collapsible secondary export options */}
       {showMoreOptions && (
         <div className="space-y-2 pt-1 border-t border-base-200">
           {/* Download all pages as ZIP */}
@@ -718,11 +767,11 @@ export default memo(function ExportButtons({
 
           {/* PDF export with inline quality selector */}
           <div className="space-y-1.5">
-            <div className="flex w-full rounded-lg overflow-hidden">
+            <div className="join flex w-full">
               <button
                 onClick={() => openExportConfirm('pdf')}
                 disabled={isExporting}
-                className="btn btn-ghost btn-sm flex-1 text-warning"
+                className="btn btn-ghost btn-sm join-item min-h-11 flex-1 text-warning"
               >
                 {exportOp === 'pdf' && exportProgress
                   ? `Preparing Page ${exportProgress.current}/${exportProgress.total}...`
@@ -731,11 +780,14 @@ export default memo(function ExportButtons({
                     : 'Save as PDF'}
               </button>
               <button
+                type="button"
                 onClick={() => setShowPdfQuality(!showPdfQuality)}
                 disabled={isExporting}
-                className="btn btn-ghost btn-sm btn-square text-warning border-l border-base-300 rounded-l-none"
+                className="export-pdf-quality-toggle btn btn-ghost btn-sm join-item btn-square min-h-11 min-w-11 shrink-0 text-warning"
+                aria-expanded={showPdfQuality}
+                aria-label={showPdfQuality ? 'Hide PDF quality options' : 'Show PDF quality options'}
               >
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className={`transition-transform ${showPdfQuality ? 'rotate-180' : ''}`}>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className={`transition-transform ${showPdfQuality ? 'rotate-180' : ''}`} aria-hidden="true">
                   <path d="M3 5L6 8L9 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>

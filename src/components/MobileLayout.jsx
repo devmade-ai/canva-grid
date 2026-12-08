@@ -150,7 +150,9 @@ export default function MobileLayout({
   setCellContextMenu,
   handleCellLongPress,
   handleCellContextAction,
-  onExportSheetPreviewContextChange,
+  exportMoreOpen,
+  onExportMoreOpenChange,
+  isShortLandscape = false,
 }) {
   // Stable callback for BurgerMenu onClose — prevents useEscapeKey from
   // re-attaching its listener every render while the menu is open.
@@ -167,45 +169,36 @@ export default function MobileLayout({
     if (toast) addToast(toast.message, { type: toast.type })
   }, [checkForUpdate, addToast])
 
-  const [isShortLandscape, setIsShortLandscape] = useState(false)
-  const [exportMoreOpen, setExportMoreOpen] = useState(false)
   const [exportCollapsedSnapVh, setExportCollapsedSnapVh] = useState(SNAP_HALF)
   const handleExportCollapsedHeight = useCallback(({ exportScrollerNeedPx, handlePx }) => {
     setExportCollapsedSnapVh(snapVhForExportContentPx(exportScrollerNeedPx, handlePx))
   }, [])
-  useEffect(() => {
-    const mq = window.matchMedia('(orientation: landscape) and (max-height: 500px)')
-    const update = () => setIsShortLandscape(mq.matches)
-    update()
-    mq.addEventListener('change', update)
-    return () => mq.removeEventListener('change', update)
-  }, [])
-
   const exportShortLandscapeSheet = activeSection === 'export' && isShortLandscape
   useEffect(() => {
     if (activeSection !== 'export') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- export options are tab-local
-      setExportMoreOpen(false)
+      onExportMoreOpenChange?.(false)
     }
-  }, [activeSection])
+  }, [activeSection, onExportMoreOpenChange])
   useEffect(() => {
-    onExportSheetPreviewContextChange?.({
-      shortLandscape: exportShortLandscapeSheet,
-      moreOpen: exportMoreOpen,
-      collapsedSnapVh: exportShortLandscapeSheet ? exportCollapsedSnapVh : null,
-    })
+    if (!exportShortLandscapeSheet) {
+      // Requirement: Leaving short-landscape export restores portrait half-sheet snap.
+      // Alternatives:
+      //   - Keep landscape exportCollapsedSnapVh in portrait: Rejected — sheet top ~169px vs ~464px fresh.
+      if (activeSection === 'export') {
+        setSheetSnap(SNAP_HALF)
+      }
+      return
+    }
+    setSheetSnap(exportMoreOpen ? SNAP_EXPORT_SHORT_EXPANDED : exportCollapsedSnapVh)
   }, [
     exportShortLandscapeSheet,
     exportMoreOpen,
     exportCollapsedSnapVh,
-    onExportSheetPreviewContextChange,
+    activeSection,
+    setSheetSnap,
   ])
-  useEffect(() => {
-    if (!exportShortLandscapeSheet) return
-    setSheetSnap(exportMoreOpen ? SNAP_EXPORT_SHORT_EXPANDED : exportCollapsedSnapVh)
-  }, [exportShortLandscapeSheet, exportMoreOpen, exportCollapsedSnapVh, setSheetSnap])
 
-  // Requirement: Collapsed snap for preview floor must exist before first collapsed frame (rotate while expanded).
+  // Requirement: Collapsed snap fits export chrome on short landscape (sheet overlay does not shrink preview).
   useEffect(() => {
     if (!exportShortLandscapeSheet) return
     const refreshCollapsedSnap = () => {
@@ -366,6 +359,7 @@ export default function MobileLayout({
         onClose={closeMobileSheet}
         snapPoint={sheetSnap}
         onSnapChange={setSheetSnap}
+        anchorAboveNav={exportShortLandscapeSheet}
         contentScrollMode={
           exportShortLandscapeSheet
             ? exportMoreOpen
@@ -379,7 +373,8 @@ export default function MobileLayout({
             canvasRef={canvasRef} state={state} onPlatformChange={setPlatform} onExportFormatChange={setExportFormat}
             onExportingChange={setIsExporting} onCreatorNameChange={setCreatorName} cancelExportRef={cancelExportRef} pageCount={pageCount} onSetActivePage={setActivePage}
             moreOptionsOpen={exportMoreOpen}
-            onMoreOptionsChange={setExportMoreOpen}
+            onMoreOptionsChange={onExportMoreOpenChange}
+            compactLandscapeExport={exportShortLandscapeSheet}
             onCollapsedContentHeightChange={
               exportShortLandscapeSheet ? handleExportCollapsedHeight : undefined
             }
