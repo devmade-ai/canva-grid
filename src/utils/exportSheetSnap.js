@@ -96,10 +96,26 @@ function flexColumnGapPx(flexRoot) {
  */
 export function measureExportCollapsedScrollerNeedPx(exportRoot, { moreOpen = false } = {}) {
   if (!exportRoot || typeof document === 'undefined') return 0
-  const scrollerPadPx = bottomSheetScrollerPaddingPx()
+  const shortLandscape =
+    typeof window !== 'undefined'
+    && window.innerWidth > window.innerHeight
+    && window.innerHeight <= 500
+  // Requirement: Collapsed short-landscape export docked above nav uses scroller pb-0.
+  // While "More" is open the scroller still has pb-4 — must not count it in the latch estimate.
+  const scrollerPadPx = shortLandscape && !moreOpen ? 0 : bottomSheetScrollerPaddingPx()
   if (!moreOpen) {
+    const compactRow = exportRoot.querySelector('[data-export-compact-primary]')
     const primary = exportRoot.querySelector('.export-buttons-primary')
-    const chromePx = primary?.offsetHeight ?? exportRoot.offsetHeight
+    let chromePx
+    if (shortLandscape && compactRow) {
+      chromePx = compactRow.offsetHeight > 0 ? compactRow.offsetHeight : 40
+    } else {
+      const chromeEl =
+        compactRow && compactRow.offsetParent !== null
+          ? compactRow
+          : primary
+      chromePx = chromeEl?.offsetHeight ?? exportRoot.offsetHeight
+    }
     return chromePx + scrollerPadPx
   }
   const primary = exportRoot.querySelector('.export-buttons-primary')
@@ -138,4 +154,33 @@ export function snapVhForExportContentPx(exportScrollerNeedPx, handlePx) {
   // Alternatives:
   //   - Math.max(SNAP_HALF, snap): Rejected — forced ~175px sheet on 390px-tall landscape.
   return Math.min(SNAP_EXPORT_SHORT_EXPANDED, Math.max(8, Math.ceil(snap * 10) / 10))
+}
+
+/**
+ * Preview latch for short-landscape export while the sheet is expanded.
+ * Requirement: Rotating into short landscape with "More" open must scale like the collapsed row.
+ * Approach: Geometry from docked sheet above nav (handle + primary only), not the expanded sheet rect.
+ * Alternatives:
+ *   - Reuse last frozen gap from portrait: Rejected — ~35px preview after rotate while expanded.
+ *
+ * @param {HTMLElement | null} main <main> preview container
+ * @param {HTMLElement | null} header mobile header
+ * @returns {{ gap: number, overlap: number } | null}
+ */
+export function estimateShortLandscapeCollapsedPreviewMetrics(main, header) {
+  if (typeof window === 'undefined' || !header) return null
+  const exportRoot = document.querySelector('.export-buttons-root')
+  const handle = document.querySelector('[data-sheet-handle]')
+  if (!exportRoot || !handle) return null
+
+  const scrollerNeedPx = measureExportCollapsedScrollerNeedPx(exportRoot, { moreOpen: false })
+  const handlePx = handle.offsetHeight > 0 ? handle.offsetHeight : 40
+  const sheetChromePx = handlePx + scrollerNeedPx
+  const dockPx = shellNavHeightPx() + shellSafeBottomPx()
+  const collapsedSheetTop = window.innerHeight - dockPx - sheetChromePx
+  const headerBottom = header.getBoundingClientRect().bottom
+  const gap = Math.max(0, collapsedSheetTop - headerBottom)
+  const mainBottom = main?.getBoundingClientRect().bottom ?? collapsedSheetTop + gap
+  const overlap = Math.max(0, mainBottom - collapsedSheetTop)
+  return { gap, overlap }
 }

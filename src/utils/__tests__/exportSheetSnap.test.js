@@ -4,6 +4,7 @@ import {
   readCssLengthPx,
   remPx,
   measureExportCollapsedScrollerNeedPx,
+  estimateShortLandscapeCollapsedPreviewMetrics,
   snapVhForExportContentPx,
   SNAP_FIT_SLACK_PX,
   FALLBACK_SHELL_NAV_HEIGHT_REM,
@@ -118,6 +119,43 @@ describe('exportSheetSnap', () => {
       document.body.removeChild(root)
       expect(need).toBeGreaterThanOrEqual(48)
       expect(need).toBeLessThan(128)
+    })
+  })
+
+  describe('estimateShortLandscapeCollapsedPreviewMetrics', () => {
+    test('returns positive gap and overlap from export chrome', () => {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 390 })
+      const main = document.createElement('main')
+      document.body.appendChild(main)
+      Object.defineProperty(main, 'getBoundingClientRect', {
+        value: () => ({ bottom: 334, top: 53, left: 0, right: 400, width: 400, height: 281 }),
+      })
+      const header = document.createElement('header')
+      document.body.appendChild(header)
+      Object.defineProperty(header, 'getBoundingClientRect', {
+        value: () => ({ bottom: 53, top: 0, left: 0, right: 400, width: 400, height: 53 }),
+      })
+      const handle = document.createElement('div')
+      handle.setAttribute('data-sheet-handle', '')
+      Object.defineProperty(handle, 'offsetHeight', { value: 40 })
+      document.body.appendChild(handle)
+      const root = document.createElement('div')
+      root.className = 'export-buttons-root'
+      const primary = document.createElement('div')
+      primary.className = 'export-buttons-primary'
+      Object.defineProperty(primary, 'offsetHeight', { value: 40 })
+      root.appendChild(primary)
+      document.body.appendChild(root)
+
+      const metrics = estimateShortLandscapeCollapsedPreviewMetrics(main, header)
+      document.body.removeChild(main)
+      document.body.removeChild(header)
+      document.body.removeChild(handle)
+      document.body.removeChild(root)
+
+      expect(metrics).not.toBeNull()
+      expect(metrics.gap).toBeGreaterThan(100)
+      expect(metrics.overlap).toBeGreaterThan(0)
     })
   })
 

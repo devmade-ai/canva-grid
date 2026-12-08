@@ -674,6 +674,7 @@ export default memo(function ExportButtons({
         </div>
 
         <div
+          data-export-compact-primary
           className={
             compactLandscapeExport
               ? 'flex items-center gap-1 min-h-10 w-full min-w-0'
@@ -763,11 +764,11 @@ export default memo(function ExportButtons({
 
           {/* PDF export with inline quality selector */}
           <div className="space-y-1.5">
-            <div className="flex w-full rounded-lg overflow-hidden">
+            <div className="join flex w-full">
               <button
                 onClick={() => openExportConfirm('pdf')}
                 disabled={isExporting}
-                className="btn btn-ghost btn-sm flex-1 text-warning"
+                className="btn btn-ghost btn-sm join-item min-h-11 flex-1 text-warning"
               >
                 {exportOp === 'pdf' && exportProgress
                   ? `Preparing Page ${exportProgress.current}/${exportProgress.total}...`
@@ -776,11 +777,14 @@ export default memo(function ExportButtons({
                     : 'Save as PDF'}
               </button>
               <button
+                type="button"
                 onClick={() => setShowPdfQuality(!showPdfQuality)}
                 disabled={isExporting}
-                className="btn btn-ghost btn-sm btn-square text-warning border-l border-base-300 rounded-l-none"
+                className="export-pdf-quality-toggle btn btn-ghost btn-sm join-item btn-square min-h-11 min-w-11 shrink-0 text-warning"
+                aria-expanded={showPdfQuality}
+                aria-label={showPdfQuality ? 'Hide PDF quality options' : 'Show PDF quality options'}
               >
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className={`transition-transform ${showPdfQuality ? 'rotate-180' : ''}`}>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className={`transition-transform ${showPdfQuality ? 'rotate-180' : ''}`} aria-hidden="true">
                   <path d="M3 5L6 8L9 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>

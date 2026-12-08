@@ -5,7 +5,6 @@
 //   - Responsive sidebar: Rejected — scroll-heavy, canvas hidden by controls.
 //   - Tab content above canvas: Rejected — canvas should be primary focus.
 import { useCallback, useEffect, useState } from 'react'
-import { useExportShortLandscape } from '../hooks/useExportShortLandscape'
 import { useTheme } from '../hooks/useTheme'
 import { useToast } from './Toast'
 import ErrorBoundary from './ErrorBoundary'
@@ -153,6 +152,7 @@ export default function MobileLayout({
   handleCellContextAction,
   exportMoreOpen,
   onExportMoreOpenChange,
+  isShortLandscape = false,
 }) {
   // Stable callback for BurgerMenu onClose — prevents useEscapeKey from
   // re-attaching its listener every render while the menu is open.
@@ -169,7 +169,6 @@ export default function MobileLayout({
     if (toast) addToast(toast.message, { type: toast.type })
   }, [checkForUpdate, addToast])
 
-  const isShortLandscape = useExportShortLandscape()
   const [exportCollapsedSnapVh, setExportCollapsedSnapVh] = useState(SNAP_HALF)
   const handleExportCollapsedHeight = useCallback(({ exportScrollerNeedPx, handlePx }) => {
     setExportCollapsedSnapVh(snapVhForExportContentPx(exportScrollerNeedPx, handlePx))

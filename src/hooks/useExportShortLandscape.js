@@ -1,30 +1,23 @@
 import { useState, useEffect } from 'react'
 
-const SHORT_LANDSCAPE_MQ = '(orientation: landscape) and (max-height: 500px)'
+function readExportShortLandscape() {
+  if (typeof window === 'undefined') return false
+  return window.innerWidth > window.innerHeight && window.innerHeight <= 500
+}
 
 // Requirement: Short-landscape export layout must update on rotation (not one-shot matchMedia).
-// Approach: matchMedia + resize/orientation listeners (same pattern as useIsMobile).
+// Approach: Viewport width/height listeners — matches export-short-landscape CSS intent in Playwright rotates.
 // Alternatives:
-//   - Inline matchMedia in render: Rejected — no re-render when only orientation changes in some hosts.
+//   - matchMedia(orientation) alone: Rejected — stayed portrait after setViewportSize in e2e rotate tests.
 export function useExportShortLandscape() {
-  const [isExportShortLandscape, setIsExportShortLandscape] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia(SHORT_LANDSCAPE_MQ).matches,
-  )
+  const [isExportShortLandscape, setIsExportShortLandscape] = useState(readExportShortLandscape)
 
   useEffect(() => {
-    const mq = window.matchMedia(SHORT_LANDSCAPE_MQ)
-    const sync = () => {
-      const byMq = mq.matches
-      const bySize =
-        window.innerWidth > window.innerHeight && window.innerHeight <= 500
-      setIsExportShortLandscape(byMq || bySize)
-    }
+    const sync = () => setIsExportShortLandscape(readExportShortLandscape())
     sync()
-    mq.addEventListener('change', sync)
     window.addEventListener('resize', sync)
     window.addEventListener('orientationchange', sync)
     return () => {
-      mq.removeEventListener('change', sync)
       window.removeEventListener('resize', sync)
       window.removeEventListener('orientationchange', sync)
     }
