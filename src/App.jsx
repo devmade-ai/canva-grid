@@ -546,7 +546,12 @@ function App() {
 
   // Requirement: Short-landscape expanded preview scale uses collapsed-row latch (incl. rotate-while-expanded).
   const exportPreviewLatch = useMemo(() => {
-    if (!exportShortLandscape || typeof document === 'undefined') {
+    if (
+      !exportShortLandscape ||
+      typeof document === 'undefined' ||
+      viewportWidth <= 0 ||
+      viewportHeight <= 0
+    ) {
       return { gap: 0, overlap: 0 }
     }
     const headerEl = document.querySelector('header')
@@ -573,8 +578,6 @@ function App() {
       }
     }
     return { gap, overlap }
-  // viewportWidth/Height intentionally listed so latch re-runs on rotation before resize state lands.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- orientation must invalidate collapsed estimate
   }, [
     exportShortLandscape,
     exportMoreOpen,
@@ -621,7 +624,10 @@ function App() {
         ? document.querySelector('[aria-label="Tab controls"]')?.getBoundingClientRect().top
         : null
     const liveMeasuredOverlay =
-      liveMainRect != null && liveSheetTop != null
+      viewportWidth > 0 &&
+      viewportHeight > 0 &&
+      liveMainRect != null &&
+      liveSheetTop != null
         ? Math.max(0, liveMainRect.bottom - liveSheetTop)
         : mobileSheetOverlayPx
     const sheetOverlay = mobilePreviewSheetOverlayPx({
@@ -664,7 +670,6 @@ function App() {
     exportMoreOpen,
     exportPreviewGapPx,
     exportPreviewLatch,
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- live viewport invalidates overlay math after rotation
     viewportWidth,
     viewportHeight,
   ])

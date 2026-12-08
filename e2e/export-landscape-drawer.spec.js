@@ -218,6 +218,11 @@ async function readExportLandscapeLayout(page) {
     }
 
     const pdfQualityToggle = pickShown('.export-pdf-quality-toggle')
+    const compactFormatButtons = [
+      ...(root?.querySelectorAll(
+        '[data-export-compact-primary] [data-testid^="export-format-"]',
+      ) ?? []),
+    ].filter(isShown)
 
     return {
       sheetScrollTop: sheetScroller?.scrollTop ?? null,
@@ -230,6 +235,9 @@ async function readExportLandscapeLayout(page) {
         return r.height >= 32 && r.width >= 20 && r.top >= -1 && r.bottom <= maxBottom + 3
       })(),
       pdfQualityToggleOk: pdfQualityToggle ? aboveNav(pdfQualityToggle, 40) : true,
+      formatPillsOk:
+        compactFormatButtons.length >= 3 &&
+        compactFormatButtons.every((b) => aboveNav(b, 40)),
       labelOk: labelShown ? isFullyVisible(label, 12) : true,
       toggleOverlapsDownload: overlaps(tr, dr),
       joinOverlapsDownload: overlaps(rect(join), dr),
@@ -258,6 +266,9 @@ for (const vp of SHORT_LANDSCAPE_VIEWPORTS) {
       expect(layout.downloadOk).toBe(true)
       expect(layout.joinOk).toBe(true)
       expect(layout.toggleOk).toBe(true)
+      if (vp.width === 844 && vp.height === 390) {
+        expect(layout.formatPillsOk).toBe(true)
+      }
 
       await context.close()
     })
@@ -296,6 +307,7 @@ test.describe('Export drawer short landscape @844x390', () => {
     let layout = await readExportLandscapeLayout(page)
     let preview = await readPreviewAndSheet(page)
     expect(layout.toggleOk).toBe(true)
+    expect(layout.formatPillsOk).toBe(true)
     expect(layout.fullyVisibleSecondaryCount).toBeGreaterThanOrEqual(2)
     expect(layout.pdfQualityToggleOk).toBe(true)
     expectHeightsNear(preview.previewHeight, collapsedHeight)

@@ -685,8 +685,11 @@ export default memo(function ExportButtons({
             {FORMAT_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
+                type="button"
                 onClick={() => onExportFormatChange(opt.id)}
                 title={opt.description}
+                aria-label={`Select ${opt.label} format`}
+                data-testid={`export-format-${opt.id}`}
                 className={`btn btn-xs join-item min-h-10 min-w-10 flex-1 px-1 ${
                   exportFormat === opt.id ? 'btn-primary' : 'btn-ghost'
                 }`}
