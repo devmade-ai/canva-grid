@@ -6,7 +6,7 @@
 import { SNAP_EXPORT_SHORT_EXPANDED, SNAP_HALF } from '../components/bottomSheetConstants.js'
 
 /** Rounding slack when converting measured export chrome px → snap vh (fit-content snap). */
-export const SNAP_FIT_SLACK_PX = 14
+export const SNAP_FIT_SLACK_PX = 0
 
 /** `--nav-height` fallback: MobileNav dock row (3.5rem) when the shell variable is unset. */
 export const FALLBACK_SHELL_NAV_HEIGHT_REM = 3.5
@@ -59,38 +59,29 @@ export function bottomSheetScrollerPaddingPx() {
 
 /**
  * Sheet overlay subtracted from <main> for mobile preview scale.
- * Requirement: Short-landscape export — sheet is visual overlay only; preview uses full main height.
+ * Requirement: Short-landscape collapsed — scale preview to fit above the compact sheet (measured overlap).
+ * Expanded — keep collapsed overlay so the design does not rescale when the sheet grows.
  * Alternatives:
- *   - Measured overlay / collapsed snap floor: Rejected — preview stayed ~108px (devMade feedback).
+ *   - Zero overlay while export short landscape: Rejected — design sat behind a ~165px collapsed sheet.
  */
 export function mobilePreviewSheetOverlayPx({
   isMobile,
   mobileSheetOpen,
   exportShortLandscape,
+  exportMoreOpen,
   measuredOverlayPx,
+  frozenCollapsedOverlayPx,
 }) {
   if (!isMobile || !mobileSheetOpen) return 0
-  if (exportShortLandscape) return 0
-  return Math.max(0, measuredOverlayPx)
-}
-
-/**
- * <main> block-size used for mobile preview scale.
- * Requirement: Short-landscape export — sheet is overlay-only; scale matches sheet-closed main height.
- * Alternatives:
- *   - Live containerHeight while sheet open: Rejected — hiding ContextBar grows main and upscales preview.
- */
-export function mobilePreviewMainHeightPx({
-  isMobile,
-  exportShortLandscape,
-  containerHeight,
-  mainHeightWhenSheetClosed,
-}) {
-  if (!isMobile) return containerHeight
-  if (exportShortLandscape && mainHeightWhenSheetClosed != null) {
-    return mainHeightWhenSheetClosed
+  if (exportShortLandscape && exportMoreOpen) {
+    const frozen = frozenCollapsedOverlayPx
+    if (frozen != null && frozen > 0) return frozen
+    return Math.max(0, measuredOverlayPx)
   }
-  return containerHeight
+  if (exportShortLandscape && !exportMoreOpen) {
+    return Math.max(0, measuredOverlayPx)
+  }
+  return Math.max(0, measuredOverlayPx)
 }
 
 function flexColumnGapPx(flexRoot) {
@@ -107,7 +98,9 @@ export function measureExportCollapsedScrollerNeedPx(exportRoot, { moreOpen = fa
   if (!exportRoot || typeof document === 'undefined') return 0
   const scrollerPadPx = bottomSheetScrollerPaddingPx()
   if (!moreOpen) {
-    return exportRoot.offsetHeight + scrollerPadPx
+    const primary = exportRoot.querySelector('.export-buttons-primary')
+    const chromePx = primary?.offsetHeight ?? exportRoot.offsetHeight
+    return chromePx + scrollerPadPx
   }
   const primary = exportRoot.querySelector('.export-buttons-primary')
   const toggle = exportRoot.querySelector('.export-more-toggle')
@@ -141,8 +134,8 @@ export function snapVhForExportContentPx(exportScrollerNeedPx, handlePx) {
   if (typeof window === 'undefined' || exportScrollerNeedPx <= 0) return SNAP_HALF
   const H = window.innerHeight
   const snap = ((handlePx + exportScrollerNeedPx + SNAP_FIT_SLACK_PX) / H) * 100
-  return Math.min(
-    SNAP_EXPORT_SHORT_EXPANDED,
-    Math.max(SNAP_HALF, Math.ceil(snap * 10) / 10),
-  )
+  // Requirement: Collapsed export snap hugs compact primary row — not generic SNAP_HALF (45vh).
+  // Alternatives:
+  //   - Math.max(SNAP_HALF, snap): Rejected — forced ~175px sheet on 390px-tall landscape.
+  return Math.min(SNAP_EXPORT_SHORT_EXPANDED, Math.max(8, Math.ceil(snap * 10) / 10))
 }

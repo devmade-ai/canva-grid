@@ -66,6 +66,8 @@ export default function BottomSheet({
   snapPoint,
   onSnapChange,
   contentScrollMode = 'default',
+  /** Requirement: Short-landscape export — sheet sits above the dock (not behind it). */
+  anchorAboveNav = false,
 }) {
   const sheetRef = useRef(null)
   const contentRef = useRef(null)
@@ -79,13 +81,21 @@ export default function BottomSheet({
 
   // Apply transform directly to DOM (no React re-render).
   // Respects prefers-reduced-motion by skipping animation when user has that preference.
+  const fitContent = contentScrollMode === 'fit'
+  /** Collapsed export short landscape: natural-height sheet above dock (no translateY). */
+  const dockedFitAboveNav = anchorAboveNav && fitContent
+
   const applyTransform = useCallback((translateVh, animate) => {
     if (!sheetRef.current) return
     currentTranslateRef.current = translateVh
     const shouldAnimate = animate && !prefersReducedMotion()
     sheetRef.current.style.transition = shouldAnimate ? `transform 300ms ${SHEET_EASING}` : 'none'
+    if (dockedFitAboveNav) {
+      sheetRef.current.style.transform = 'none'
+      return
+    }
     sheetRef.current.style.transform = `translateY(${translateVh}vh)`
-  }, [])
+  }, [dockedFitAboveNav])
 
   // Animate to snap point when it changes or sheet opens
   useEffect(() => {
@@ -99,13 +109,13 @@ export default function BottomSheet({
 
   // Set initial off-screen position when mounting (before animation)
   useEffect(() => {
-    if (isOpen && sheetRef.current) {
+    if (isOpen && sheetRef.current && !dockedFitAboveNav) {
       // Start fully hidden (translateY = SNAP_FULL vh = off-screen below)
       applyTransform(snapToTranslateY(SNAP_CLOSED), false)
     }
   // Only run on mount/open change — snapPoint changes handled by the other effect
   // eslint-disable-next-line react-hooks/exhaustive-deps -- applyTransform/snapToTranslateY are stable helpers; only isOpen should retrigger this effect
-  }, [isOpen])
+  }, [isOpen, dockedFitAboveNav])
 
   // Clean up safety timer on unmount
   useEffect(() => () => clearTimeout(safetyTimerRef.current), [])
@@ -238,11 +248,11 @@ export default function BottomSheet({
     snapToNearest()
   }, [snapToNearest])
 
-  const contentMaxHeight = `max(0px, calc(min(${SNAP_FULL}vh, var(--app-height) - ${SHEET_CAP_REM}rem) - ${SNAP_FULL - effectiveSnap}vh - ${HANDLE_AND_NAV_REM}rem - var(--safe-bottom)))`
+  const belowSheetChromeRem = anchorAboveNav ? 2.75 : HANDLE_AND_NAV_REM
+  const contentMaxHeight = `max(0px, calc(min(${SNAP_FULL}vh, var(--app-height) - ${SHEET_CAP_REM}rem) - ${SNAP_FULL - effectiveSnap}vh - ${belowSheetChromeRem}rem - var(--safe-bottom)))`
   // child: export expanded — fixed scroller height, inner secondary scrolls.
   // fit: export collapsed short landscape — scroller shrink-wraps; snap comes from measured chrome.
   const childFillsHeight = contentScrollMode === 'child'
-  const fitContent = contentScrollMode === 'fit'
 
   if (!isOpen) return null
 
@@ -251,19 +261,26 @@ export default function BottomSheet({
       ref={sheetRef}
       role="region"
       aria-label="Tab controls"
-      className="fixed bottom-0 left-0 right-0 z-30 bg-base-100 rounded-t-2xl shadow-[0_-4px_20px_rgba(0,0,0,0.12)] flex flex-col will-change-transform"
+      className={`fixed left-0 right-0 z-30 bg-base-100 rounded-t-2xl shadow-[0_-4px_20px_rgba(0,0,0,0.12)] flex flex-col ${dockedFitAboveNav ? '' : 'will-change-transform'}`}
       style={{
-        height: `${SNAP_FULL}vh`,
-        maxHeight: `calc(var(--app-height) - ${SHEET_CAP_REM}rem)`,
+        bottom: anchorAboveNav ? 'calc(var(--nav-height) + var(--safe-bottom))' : 0,
+        height: dockedFitAboveNav ? 'auto' : `${SNAP_FULL}vh`,
+        maxHeight: dockedFitAboveNav
+          ? undefined
+          : anchorAboveNav
+            ? `calc(var(--app-height) - ${SHEET_CAP_REM}rem - var(--nav-height) - var(--safe-bottom))`
+            : `calc(var(--app-height) - ${SHEET_CAP_REM}rem)`,
         // The sheet is fixed, so it does not inherit body side padding.
-        // The bottom padding is the same nav row plus bottom token the
-        // dock occupies. At a half snap that padding is translated off
-        // screen and the scroller max-height is what stays above the dock.
-        paddingBottom: 'calc(var(--nav-height) + var(--safe-bottom))',
+        // Default: padding reserves the dock band inside the translated sheet.
+        // dockedFitAboveNav: sheet bottom already clears the dock.
+        paddingBottom: dockedFitAboveNav
+          ? 0
+          : anchorAboveNav
+            ? 'var(--safe-bottom)'
+            : 'calc(var(--nav-height) + var(--safe-bottom))',
         left: 'var(--safe-left)',
         right: 'var(--safe-right)',
-        // Start off-screen; useEffect will animate in
-        transform: `translateY(${SNAP_FULL}vh)`,
+        transform: dockedFitAboveNav ? 'none' : `translateY(${SNAP_FULL}vh)`,
       }}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -274,7 +291,9 @@ export default function BottomSheet({
           row to 44px. py-4 alone was 36px, which the old comment overstated. */}
       <div
         data-sheet-handle
-        className="coarse-target-block flex items-center justify-center py-4 cursor-grab active:cursor-grabbing shrink-0 touch-none"
+        className={`coarse-target-block flex items-center justify-center cursor-grab active:cursor-grabbing shrink-0 touch-none ${
+          anchorAboveNav ? 'min-h-10 py-1' : 'py-4'
+        }`}
       >
         <div className="w-10 h-1 bg-base-300 rounded-full" />
       </div>
@@ -284,7 +303,7 @@ export default function BottomSheet({
         data-sheet-scroller
         className={
           fitContent
-            ? 'overscroll-contain px-4 pb-4'
+            ? `overscroll-contain px-4 ${anchorAboveNav ? 'pb-0' : 'pb-4'}`
             : childFillsHeight
               ? 'flex min-h-0 flex-col overflow-hidden overscroll-contain px-4 pb-4'
               : 'overflow-y-auto overscroll-contain px-4 pb-4'

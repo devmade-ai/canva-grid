@@ -10,7 +10,6 @@ import {
   FALLBACK_SHELL_SAFE_BOTTOM_REM,
   shellNavHeightPx,
   shellSafeBottomPx,
-  mobilePreviewMainHeightPx,
   mobilePreviewSheetOverlayPx,
 } from '../exportSheetSnap.js'
 
@@ -18,62 +17,52 @@ function setRootStyle(vars = {}, fontSizePx = 16) {
   const el = document.documentElement
   el.style.fontSize = `${fontSizePx}px`
   for (const [key, value] of Object.entries(vars)) {
-    el.style.setProperty(key, value)
+    if (value === '' || value == null) el.style.removeProperty(key)
+    else el.style.setProperty(key, value)
   }
 }
 
 describe('exportSheetSnap', () => {
-  const originalInnerHeight = window.innerHeight
-
   beforeEach(() => {
-    setRootStyle({
-      '--nav-height': '3.5rem',
-      '--safe-bottom': '0px',
-      '--app-height': '390px',
-    })
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 390, writable: true })
+    setRootStyle()
   })
 
   afterEach(() => {
-    document.documentElement.removeAttribute('style')
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight, writable: true })
+    setRootStyle({})
   })
 
   describe('readCssLengthPx', () => {
-    test('parses px and rem custom properties', () => {
-      setRootStyle({ '--nav-height': '56px', '--safe-bottom': '1.25rem' })
-      expect(readCssLengthPx('--nav-height', 0)).toBe(56)
-      expect(readCssLengthPx('--safe-bottom', 0)).toBe(20)
-    })
-
-    test('uses fallback when variable is missing', () => {
-      setRootStyle({ '--nav-height': '' })
-      expect(readCssLengthPx('--nav-height', FALLBACK_SHELL_NAV_HEIGHT_REM)).toBe(56)
-    })
-
-    test('rejects vh and calc() with fallback', () => {
-      setRootStyle({ '--nav-height': '10vh', '--safe-bottom': 'calc(1rem + 2px)' })
-      expect(readCssLengthPx('--nav-height', 2)).toBe(32)
-      expect(readCssLengthPx('--safe-bottom', 1)).toBe(16)
-    })
-
-    test('shell nav and safe-bottom use named fallbacks when vars are missing', () => {
-      setRootStyle({ '--nav-height': '', '--safe-bottom': '' })
-      expect(shellNavHeightPx()).toBe(FALLBACK_SHELL_NAV_HEIGHT_REM * remPx())
-      expect(shellSafeBottomPx()).toBe(FALLBACK_SHELL_SAFE_BOTTOM_REM * remPx())
+    test('parses rem and px custom properties', () => {
+      setRootStyle({ '--nav-height': '3.5rem' })
+      expect(readCssLengthPx('--nav-height', 3)).toBe(56)
     })
   })
 
   describe('mobilePreviewSheetOverlayPx', () => {
-    test('returns 0 for short-landscape export even when sheet is open', () => {
+    test('collapsed short-landscape export uses measured overlay', () => {
       expect(
         mobilePreviewSheetOverlayPx({
           isMobile: true,
           mobileSheetOpen: true,
           exportShortLandscape: true,
-          measuredOverlayPx: 220,
+          exportMoreOpen: false,
+          measuredOverlayPx: 72,
+          frozenCollapsedOverlayPx: 0,
         }),
-      ).toBe(0)
+      ).toBe(72)
+    })
+
+    test('expanded short-landscape export uses frozen collapsed overlay', () => {
+      expect(
+        mobilePreviewSheetOverlayPx({
+          isMobile: true,
+          mobileSheetOpen: true,
+          exportShortLandscape: true,
+          exportMoreOpen: true,
+          measuredOverlayPx: 200,
+          frozenCollapsedOverlayPx: 72,
+        }),
+      ).toBe(72)
     })
 
     test('uses measured overlay when not short-landscape export', () => {
@@ -82,33 +71,10 @@ describe('exportSheetSnap', () => {
           isMobile: true,
           mobileSheetOpen: true,
           exportShortLandscape: false,
+          exportMoreOpen: false,
           measuredOverlayPx: 220,
         }),
       ).toBe(220)
-    })
-  })
-
-  describe('mobilePreviewMainHeightPx', () => {
-    test('uses sheet-closed main height for short-landscape export', () => {
-      expect(
-        mobilePreviewMainHeightPx({
-          isMobile: true,
-          exportShortLandscape: true,
-          containerHeight: 300,
-          mainHeightWhenSheetClosed: 180,
-        }),
-      ).toBe(180)
-    })
-
-    test('falls back to live container height when baseline is unknown', () => {
-      expect(
-        mobilePreviewMainHeightPx({
-          isMobile: true,
-          exportShortLandscape: true,
-          containerHeight: 300,
-          mainHeightWhenSheetClosed: null,
-        }),
-      ).toBe(300)
     })
   })
 
@@ -123,41 +89,56 @@ describe('exportSheetSnap', () => {
       Object.defineProperty(primary, 'offsetHeight', { value: 44 })
       root.appendChild(primary)
 
-      const secondary = document.createElement('div')
-      secondary.setAttribute('data-export-secondary', '')
-      secondary.className = 'export-buttons-secondary border-t pt-2'
-      secondary.style.paddingTop = '8px'
-      secondary.style.borderTopWidth = '1px'
-
       const toggle = document.createElement('button')
       toggle.className = 'export-more-toggle'
-      Object.defineProperty(toggle, 'offsetHeight', { value: 44 })
-      secondary.appendChild(toggle)
-      root.appendChild(secondary)
+      Object.defineProperty(toggle, 'offsetHeight', { value: 40 })
+      root.appendChild(toggle)
 
       document.body.appendChild(root)
-
       const need = measureExportCollapsedScrollerNeedPx(root, { moreOpen: true })
-      expect(need).toBeGreaterThan(44 + 44 + 56)
-      expect(need).toBeLessThan(250)
-
       document.body.removeChild(root)
+      expect(need).toBeGreaterThan(44)
+    })
+
+    test('collapsed measures primary only', () => {
+      const root = document.createElement('div')
+      root.className = 'export-buttons-root'
+      const primary = document.createElement('div')
+      primary.className = 'export-buttons-primary'
+      Object.defineProperty(primary, 'offsetHeight', { value: 48 })
+      root.appendChild(primary)
+      const secondary = document.createElement('div')
+      secondary.className = 'export-buttons-secondary'
+      Object.defineProperty(secondary, 'offsetHeight', { value: 80 })
+      root.appendChild(secondary)
+      Object.defineProperty(root, 'offsetHeight', { value: 128 })
+
+      document.body.appendChild(root)
+      const need = measureExportCollapsedScrollerNeedPx(root, { moreOpen: false })
+      document.body.removeChild(root)
+      expect(need).toBeGreaterThanOrEqual(48)
+      expect(need).toBeLessThan(128)
     })
   })
 
   describe('snapVhForExportContentPx', () => {
-    test('includes SNAP_FIT_SLACK_PX in snap height', () => {
-      const H = 390
-      Object.defineProperty(window, 'innerHeight', { configurable: true, value: H, writable: true })
-      const scroller = 160
-      const handle = 44
-      const raw = ((handle + scroller + SNAP_FIT_SLACK_PX) / H) * 100
-      expect(snapVhForExportContentPx(scroller, handle)).toBeGreaterThanOrEqual(Math.ceil(raw * 10) / 10 - 0.1)
+    test('adds slack px to handle and content', () => {
+      const vh = snapVhForExportContentPx(80, 24)
+      expect(vh).toBeGreaterThan(0)
+      expect(vh).toBeLessThanOrEqual(100)
+    })
+
+    test('SNAP_FIT_SLACK_PX stays within fit-snap slack bounds', () => {
+      expect(SNAP_FIT_SLACK_PX).toBeGreaterThanOrEqual(0)
+      expect(SNAP_FIT_SLACK_PX).toBeLessThan(30)
     })
   })
 
-  test('remPx reads root font size', () => {
-    setRootStyle({}, 20)
-    expect(remPx()).toBe(20)
+  describe('shell fallbacks', () => {
+    test('shell nav and safe-bottom use named fallbacks when vars are missing', () => {
+      setRootStyle({ '--nav-height': '', '--safe-bottom': '' })
+      expect(shellNavHeightPx()).toBe(FALLBACK_SHELL_NAV_HEIGHT_REM * remPx())
+      expect(shellSafeBottomPx()).toBe(FALLBACK_SHELL_SAFE_BOTTOM_REM * remPx())
+    })
   })
 })

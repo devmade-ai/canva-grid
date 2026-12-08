@@ -5,6 +5,7 @@
 //   - Responsive sidebar: Rejected — scroll-heavy, canvas hidden by controls.
 //   - Tab content above canvas: Rejected — canvas should be primary focus.
 import { useCallback, useEffect, useState } from 'react'
+import { useExportShortLandscape } from '../hooks/useExportShortLandscape'
 import { useTheme } from '../hooks/useTheme'
 import { useToast } from './Toast'
 import ErrorBoundary from './ErrorBoundary'
@@ -150,6 +151,8 @@ export default function MobileLayout({
   setCellContextMenu,
   handleCellLongPress,
   handleCellContextAction,
+  exportMoreOpen,
+  onExportMoreOpenChange,
 }) {
   // Stable callback for BurgerMenu onClose — prevents useEscapeKey from
   // re-attaching its listener every render while the menu is open.
@@ -166,9 +169,7 @@ export default function MobileLayout({
     if (toast) addToast(toast.message, { type: toast.type })
   }, [checkForUpdate, addToast])
 
-  const isShortLandscape = typeof window !== 'undefined'
-    && window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches
-  const [exportMoreOpen, setExportMoreOpen] = useState(false)
+  const isShortLandscape = useExportShortLandscape()
   const [exportCollapsedSnapVh, setExportCollapsedSnapVh] = useState(SNAP_HALF)
   const handleExportCollapsedHeight = useCallback(({ exportScrollerNeedPx, handlePx }) => {
     setExportCollapsedSnapVh(snapVhForExportContentPx(exportScrollerNeedPx, handlePx))
@@ -176,10 +177,9 @@ export default function MobileLayout({
   const exportShortLandscapeSheet = activeSection === 'export' && isShortLandscape
   useEffect(() => {
     if (activeSection !== 'export') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- export options are tab-local
-      setExportMoreOpen(false)
+      onExportMoreOpenChange?.(false)
     }
-  }, [activeSection])
+  }, [activeSection, onExportMoreOpenChange])
   useEffect(() => {
     if (!exportShortLandscapeSheet) return
     setSheetSnap(exportMoreOpen ? SNAP_EXPORT_SHORT_EXPANDED : exportCollapsedSnapVh)
@@ -346,6 +346,7 @@ export default function MobileLayout({
         onClose={closeMobileSheet}
         snapPoint={sheetSnap}
         onSnapChange={setSheetSnap}
+        anchorAboveNav={exportShortLandscapeSheet}
         contentScrollMode={
           exportShortLandscapeSheet
             ? exportMoreOpen
@@ -359,7 +360,8 @@ export default function MobileLayout({
             canvasRef={canvasRef} state={state} onPlatformChange={setPlatform} onExportFormatChange={setExportFormat}
             onExportingChange={setIsExporting} onCreatorNameChange={setCreatorName} cancelExportRef={cancelExportRef} pageCount={pageCount} onSetActivePage={setActivePage}
             moreOptionsOpen={exportMoreOpen}
-            onMoreOptionsChange={setExportMoreOpen}
+            onMoreOptionsChange={onExportMoreOpenChange}
+            compactLandscapeExport={exportShortLandscapeSheet}
             onCollapsedContentHeightChange={
               exportShortLandscapeSheet ? handleExportCollapsedHeight : undefined
             }

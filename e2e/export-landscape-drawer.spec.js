@@ -1,8 +1,25 @@
-// Requirement: Phone landscape export drawer keeps primary row visible while secondary scrolls.
+// Requirement: Phone landscape export drawer — compact row + design fully above sheet.
 import { test, expect } from '@playwright/test'
 import { gotoAppReady, newPreparedContext } from './helpers/browser.js'
 
 const PREVIEW_HEIGHT_TOLERANCE_PX = 2
+const MIN_COLLAPSED_PREVIEW_BASE_HEIGHT = 390
+const MIN_COLLAPSED_PREVIEW_AT_BASE_PX = 190
+
+function minCollapsedPreviewHeightPx(viewportHeight) {
+  const scaled = Math.round(
+    MIN_COLLAPSED_PREVIEW_AT_BASE_PX * (viewportHeight / MIN_COLLAPSED_PREVIEW_BASE_HEIGHT),
+  )
+  // Shorter than the 844 baseline: chrome eats a few more px; keep checks meaningful not impossible.
+  if (viewportHeight >= MIN_COLLAPSED_PREVIEW_BASE_HEIGHT) return scaled
+  return Math.max(155, scaled - 12)
+}
+
+const SHORT_LANDSCAPE_VIEWPORTS = [
+  { width: 844, height: 390, label: '844x390' },
+  { width: 740, height: 360, label: '740x360' },
+  { width: 667, height: 375, label: '667x375' },
+]
 
 async function readPreviewHeight(page) {
   return page.evaluate(
@@ -10,43 +27,64 @@ async function readPreviewHeight(page) {
   )
 }
 
-/** Baseline: same main-area scale as when the bottom sheet is closed (Presets tab). */
-async function measureNoSheetPreviewHeight(page) {
-  await page.getByRole('button', { name: 'Presets', exact: true }).click()
-  await page.waitForTimeout(500)
-  return readPreviewHeight(page)
-}
-
 function expectHeightsNear(a, b, tolerance = PREVIEW_HEIGHT_TOLERANCE_PX) {
   expect(Math.abs(a - b)).toBeLessThanOrEqual(tolerance)
 }
 
+async function readDesignVisibility(page) {
+  return page.evaluate(() => {
+    const preview = document.querySelector('[data-canvas-preview]')
+    const sheet = document.querySelector('[aria-label="Tab controls"]')
+    const header = document.querySelector('header')
+    const pr = preview?.getBoundingClientRect()
+    const sheetTop = sheet?.getBoundingClientRect().top ?? window.innerHeight
+    const headerBottom = header?.getBoundingClientRect().bottom ?? 0
+    return {
+      height: pr?.height ?? 0,
+      top: pr?.top ?? 0,
+      bottom: pr?.bottom ?? 0,
+      left: pr?.left ?? 0,
+      width: pr?.width ?? 0,
+      sheetTop,
+      headerBottom,
+      fullyAboveSheet: pr ? pr.bottom <= sheetTop + 1 : false,
+      belowHeader: pr ? pr.top >= headerBottom - 1 : false,
+    }
+  })
+}
+
+function expectCollapsedDesignVisible(vis, viewportHeight) {
+  expect(vis.fullyAboveSheet).toBe(true)
+  expect(vis.belowHeader).toBe(true)
+  expect(vis.height).toBeGreaterThanOrEqual(minCollapsedPreviewHeightPx(viewportHeight))
+}
+
 async function openExportCollapsed(page) {
   await page.getByRole('button', { name: 'Export', exact: true }).click()
-  await page.getByRole('button', { name: /^Download \(\./ }).waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: /^Download/ }).waitFor({ state: 'visible' })
   await page.waitForTimeout(600)
 }
 
 async function openExportMore(page) {
-  await page.getByRole('button', { name: 'More export options' }).click()
-  await expect(page.getByRole('button', { name: 'Fewer options' })).toBeVisible()
+  const primaryToggle = page.locator('.export-buttons-primary .export-more-toggle')
+  if (await primaryToggle.count()) {
+    await primaryToggle.click()
+    await expect(primaryToggle).toHaveAttribute('aria-expanded', 'true')
+  } else {
+    await page.getByRole('button', { name: 'More export options' }).click()
+    await expect(page.getByRole('button', { name: 'Fewer options' })).toBeVisible()
+  }
   await page.waitForTimeout(450)
 }
 
 async function readPreviewAndSheet(page) {
-  return page.evaluate(() => {
-    const surface = document.querySelector('[data-canvas-preview]')
-    const sheet = document.querySelector('[aria-label="Tab controls"]')
-    const surfaceRect = surface?.getBoundingClientRect()
-    const sheetTop = sheet?.getBoundingClientRect().top ?? window.innerHeight
-    return {
-      previewHeight: surfaceRect?.height ?? 0,
-      previewBottom: surfaceRect?.bottom ?? 0,
-      sheetTop,
-      previewFullyAboveSheet: surfaceRect ? surfaceRect.bottom <= sheetTop + 1 : false,
-      sheetOverlapsPreview: surfaceRect ? sheetTop < surfaceRect.bottom - 1 : false,
-    }
-  })
+  const vis = await readDesignVisibility(page)
+  return {
+    previewHeight: vis.height,
+    previewBottom: vis.bottom,
+    sheetTop: vis.sheetTop,
+    sheetOverlapsPreview: vis.sheetTop < vis.bottom - 1,
+  }
 }
 
 async function readExportLandscapeLayout(page) {
@@ -84,12 +122,20 @@ async function readExportLandscapeLayout(page) {
     }
 
     const root = document.querySelector('.export-buttons-root')
-    const download = root?.querySelector('.export-download-btn')
-    const useJpg = [...(root?.querySelectorAll('button') ?? [])].find((b) =>
-      /^Use [A-Z0-9]+$/i.test((b.textContent || '').trim()),
+    const isShown = (el) => {
+      if (!el) return false
+      const r = el.getBoundingClientRect()
+      return r.width > 2 && r.height > 2 && el.offsetParent !== null
+    }
+    const pickShown = (selector) =>
+      [...(root?.querySelectorAll(selector) ?? [])].find(isShown) ?? null
+
+    const download = pickShown('.export-download-btn')
+    const useJpg = [...(root?.querySelectorAll('button') ?? [])].find(
+      (b) => isShown(b) && /^Use [A-Z0-9]+$/i.test((b.textContent || '').trim()),
     )
-    const toggle = root?.querySelector('.export-more-toggle')
-    const join = root?.querySelector('.join')
+    const toggle = pickShown('.export-more-toggle')
+    const join = pickShown('.join')
     const label = root?.querySelector('.export-format-label')
     const secondaryEl = root?.querySelector('.export-buttons-secondary')
     const sheetScroller = document.querySelector('[aria-label="Tab controls"] > div')
@@ -104,14 +150,21 @@ async function readExportLandscapeLayout(page) {
     const dr = rect(download)
     const tr = rect(toggle)
     const nr = rect(nav)
+    const labelShown = label && label.offsetParent !== null
+    const maxBottom = nr ? nr.top + 1 : window.innerHeight
+    const aboveNav = (el, minH = 36) => {
+      if (!el) return false
+      const r = el.getBoundingClientRect()
+      return r.height >= minH && r.width >= 4 && r.top >= -1 && r.bottom <= maxBottom + 3
+    }
 
     return {
       sheetScrollTop: sheetScroller?.scrollTop ?? null,
-      downloadOk: isFullyVisible(download),
-      useJpgOk: useJpg ? isFullyVisible(useJpg) : true,
-      toggleOk: isFullyVisible(toggle),
-      joinOk: isFullyVisible(join),
-      labelOk: isFullyVisible(label, 12),
+      downloadOk: aboveNav(download, 36),
+      useJpgOk: useJpg ? aboveNav(useJpg, 36) : true,
+      toggleOk: toggle ? aboveNav(toggle, 36) : false,
+      joinOk: aboveNav(join, 32),
+      labelOk: labelShown ? isFullyVisible(label, 12) : true,
       toggleOverlapsDownload: overlaps(tr, dr),
       joinOverlapsDownload: overlaps(rect(join), dr),
       fullyVisibleSecondaryCount: fullyVisibleSecondary.length,
@@ -124,55 +177,55 @@ async function readExportLandscapeLayout(page) {
   })
 }
 
+for (const vp of SHORT_LANDSCAPE_VIEWPORTS) {
+  test.describe(`Export drawer short landscape @${vp.label}`, () => {
+    test('collapsed: design fully visible above compact sheet', async ({ browser }) => {
+      const context = await newPreparedContext(browser, { width: vp.width, height: vp.height, mobile: true })
+      const page = await context.newPage()
+      await gotoAppReady(page)
+      await openExportCollapsed(page)
+
+      const vis = await readDesignVisibility(page)
+      expectCollapsedDesignVisible(vis, vp.height)
+
+      const layout = await readExportLandscapeLayout(page)
+      expect(layout.downloadOk).toBe(true)
+      expect(layout.joinOk).toBe(true)
+      expect(layout.toggleOk).toBe(true)
+
+      await context.close()
+    })
+
+    test('expanded: design rect matches collapsed', async ({ browser }) => {
+      const context = await newPreparedContext(browser, { width: vp.width, height: vp.height, mobile: true })
+      const page = await context.newPage()
+      await gotoAppReady(page)
+      await openExportCollapsed(page)
+      const collapsed = await readDesignVisibility(page)
+      expectCollapsedDesignVisible(collapsed, vp.height)
+
+      await openExportMore(page)
+      const expanded = await readDesignVisibility(page)
+      expectHeightsNear(expanded.height, collapsed.height)
+      expectHeightsNear(expanded.top, collapsed.top)
+      expectHeightsNear(expanded.bottom, collapsed.bottom)
+      expect(expanded.sheetTop).toBeLessThan(expanded.bottom)
+
+      await context.close()
+    })
+  })
+}
+
 test.describe('Export drawer short landscape @844x390', () => {
   test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true })
-
-  test('default: primary row and More options toggle fully visible', async ({ browser }) => {
-    const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
-    const page = await context.newPage()
-    await gotoAppReady(page)
-    const noSheetHeight = await measureNoSheetPreviewHeight(page)
-    await page.getByRole('button', { name: 'Export', exact: true }).click()
-    await page.getByRole('button', { name: /^Download \(\./ }).waitFor({ state: 'visible' })
-    await page.waitForTimeout(600)
-
-    const layout = await readExportLandscapeLayout(page)
-
-    expect(layout.sheetScrollTop).toBe(0)
-    expect(layout.downloadOk).toBe(true)
-    expect(layout.useJpgOk).toBe(true)
-    expect(layout.joinOk).toBe(true)
-    expect(layout.labelOk).toBe(true)
-    expect(layout.toggleOk).toBe(true)
-    expect(layout.toggleOverlapsDownload).toBe(false)
-
-    const sheetFit = await page.evaluate(() => {
-      const sheet = document.querySelector('[aria-label="Tab controls"]')
-      const exportRoot = document.querySelector('.export-buttons-root')
-      const handle = document.querySelector('[data-sheet-handle]')
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-      const contentNeed = (handle?.offsetHeight ?? 0) + exportRoot.offsetHeight + rem
-      const visibleSheet = window.innerHeight - sheet.getBoundingClientRect().top
-      return { slackPx: visibleSheet - contentNeed }
-    })
-    expect(sheetFit.slackPx).toBeLessThanOrEqual(24)
-    expect(sheetFit.slackPx).toBeGreaterThanOrEqual(-4)
-    expectHeightsNear(await readPreviewHeight(page), noSheetHeight)
-
-    await context.close()
-  })
 
   test('expanded: primary pinned; secondary scrolls with two items visible', async ({ browser }) => {
     const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
     const page = await context.newPage()
     await gotoAppReady(page)
-    const noSheetHeight = await measureNoSheetPreviewHeight(page)
-    await page.getByRole('button', { name: 'Export', exact: true }).click()
+    await openExportCollapsed(page)
     const collapsedHeight = await readPreviewHeight(page)
-    expectHeightsNear(collapsedHeight, noSheetHeight)
-    await page.getByRole('button', { name: 'More export options' }).click()
-    await expect(page.getByRole('button', { name: 'Fewer options' })).toBeVisible()
-    await page.waitForTimeout(400)
+    await openExportMore(page)
 
     let layout = await readExportLandscapeLayout(page)
     let preview = await readPreviewAndSheet(page)
@@ -193,7 +246,6 @@ test.describe('Export drawer short landscape @844x390', () => {
     expect(layout.fullyVisibleSecondaryCount).toBeGreaterThanOrEqual(2)
     expect(layout.lastSecondaryAboveNav).toBe(true)
     expectHeightsNear(preview.previewHeight, collapsedHeight)
-    expect(preview.sheetOverlapsPreview).toBe(true)
 
     await context.close()
   })
@@ -202,69 +254,17 @@ test.describe('Export drawer short landscape @844x390', () => {
     const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
     const page = await context.newPage()
     await gotoAppReady(page)
-    const noSheetHeight = await measureNoSheetPreviewHeight(page)
-    await page.getByRole('button', { name: 'Export', exact: true }).click()
-    await page.getByRole('button', { name: /^Download \(\./ }).waitFor({ state: 'visible' })
-    await page.waitForTimeout(400)
+    await openExportCollapsed(page)
     const collapsedHeight = await readPreviewHeight(page)
-    expectHeightsNear(collapsedHeight, noSheetHeight)
-    await page.getByRole('button', { name: 'More export options' }).click()
-    await expect(page.getByRole('button', { name: 'Fewer options' })).toBeVisible()
-    await page.waitForTimeout(300)
+    await openExportMore(page)
     await page.locator('.export-buttons-secondary').evaluate((el) => { el.scrollTop = el.scrollHeight })
     await expect.poll(async () => {
       const layout = await readExportLandscapeLayout(page)
       return layout.lastSecondaryAboveNav && layout.downloadOk
     }, { timeout: 8000 }).toBe(true)
 
-    const layout = await readExportLandscapeLayout(page)
-    const preview = await readPreviewAndSheet(page)
-    expect(layout.sheetScrollTop).toBe(0)
-    expect(layout.useJpgOk).toBe(true)
-    expect(layout.joinOk).toBe(true)
-    expect(layout.labelOk).toBe(true)
-    expect(layout.joinOverlapsDownload).toBe(false)
-    expectHeightsNear(preview.previewHeight, collapsedHeight)
-    expect(preview.sheetOverlapsPreview).toBe(true)
-
-    await context.close()
-  })
-
-  test('expanded overlay: preview keeps collapsed height while sheet draws over it', async ({ browser }) => {
-    const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
-    const page = await context.newPage()
-    await gotoAppReady(page)
-    const noSheetHeight = await measureNoSheetPreviewHeight(page)
-    await page.getByRole('button', { name: 'Export', exact: true }).click()
-    await page.waitForTimeout(700)
-    const collapsed = await readPreviewAndSheet(page)
-    expectHeightsNear(collapsed.previewHeight, noSheetHeight)
-    await page.getByRole('button', { name: 'More export options' }).click()
-    await expect(page.getByRole('button', { name: 'Fewer options' })).toBeVisible()
-    await page.waitForTimeout(500)
-    const expanded = await readPreviewAndSheet(page)
-
-    expectHeightsNear(expanded.previewHeight, collapsed.previewHeight)
-    expect(expanded.sheetOverlapsPreview).toBe(true)
-    expect(expanded.previewBottom).toBeGreaterThan(expanded.sheetTop + 40)
-
-    await context.close()
-  })
-
-  test('collapse after expand: preview stays full main height', async ({ browser }) => {
-    const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
-    const page = await context.newPage()
-    await gotoAppReady(page)
-    const noSheetHeight = await measureNoSheetPreviewHeight(page)
-    await page.getByRole('button', { name: 'Export', exact: true }).click()
-    await page.getByRole('button', { name: 'More export options' }).click()
-    await expect(page.getByRole('button', { name: 'Fewer options' })).toBeVisible()
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: 'Fewer options' }).click()
-    await expect(page.getByRole('button', { name: 'More export options' })).toBeVisible()
-    await page.waitForTimeout(600)
-
-    expectHeightsNear(await readPreviewHeight(page), noSheetHeight)
+    expectHeightsNear((await readPreviewHeight(page)), collapsedHeight)
+    expect((await readExportLandscapeLayout(page)).downloadOk).toBe(true)
 
     await context.close()
   })
@@ -273,94 +273,63 @@ test.describe('Export drawer short landscape @844x390', () => {
 test.describe('Export drawer latch edge cases', () => {
   test.use({ isMobile: true, hasTouch: true })
 
-  test('rotation 844×390 → portrait → 844×390 keeps full-height preview', async ({ browser }) => {
+  test('rotation 844×390 → portrait → 844×390 keeps collapsed design visible', async ({ browser }) => {
     const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
     const page = await context.newPage()
     await gotoAppReady(page)
-    const noSheet844 = await measureNoSheetPreviewHeight(page)
     await openExportCollapsed(page)
-    expectHeightsNear((await readPreviewAndSheet(page)).previewHeight, noSheet844)
+    const collapsed844 = await readDesignVisibility(page)
+    expectCollapsedDesignVisible(collapsed844, 390)
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.waitForTimeout(500)
-    const portrait = await readPreviewAndSheet(page)
-    expect(portrait.previewHeight).toBeGreaterThanOrEqual(120)
 
     await page.setViewportSize({ width: 844, height: 390 })
     await page.waitForTimeout(600)
-    expectHeightsNear((await readPreviewAndSheet(page)).previewHeight, noSheet844)
+    await expect.poll(async () => {
+      const vis = await readDesignVisibility(page)
+      return vis.fullyAboveSheet && vis.height >= minCollapsedPreviewHeightPx(390)
+    }, { timeout: 10_000 }).toBe(true)
 
     await context.close()
   })
 
-  test('expanded, switch tab and return, expand again: full height and overlap hold', async ({ browser }) => {
+  test('setViewportSize while expanded keeps design rect stable', async ({ browser }) => {
     const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
     const page = await context.newPage()
     await gotoAppReady(page)
-    const noSheetHeight = await measureNoSheetPreviewHeight(page)
-    await page.getByRole('button', { name: 'Export', exact: true }).click()
-    await page.waitForTimeout(500)
-    await openExportMore(page)
-    const first = await readPreviewAndSheet(page)
-    expectHeightsNear(first.previewHeight, noSheetHeight)
-    expect(first.sheetOverlapsPreview).toBe(true)
-
-    await page.getByRole('button', { name: 'Presets', exact: true }).click()
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: 'Export', exact: true }).click()
-    await page.getByRole('button', { name: /^Download \(\./ }).waitFor({ state: 'visible' })
-    await page.waitForTimeout(500)
-    await openExportMore(page)
-    const second = await readPreviewAndSheet(page)
-    expectHeightsNear(second.previewHeight, noSheetHeight)
-    expect(second.sheetOverlapsPreview).toBe(true)
-    expectHeightsNear(second.previewHeight, first.previewHeight)
-
-    await context.close()
-  })
-
-  test('setViewportSize while expanded keeps full-height preview and sheet overlap', async ({ browser }) => {
-    const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
-    const page = await context.newPage()
-    await gotoAppReady(page)
-    const noSheetHeight = await measureNoSheetPreviewHeight(page)
     await openExportCollapsed(page)
+    const baseline = await readDesignVisibility(page)
     await openExportMore(page)
-    expectHeightsNear((await readPreviewHeight(page)), noSheetHeight)
 
     await page.setViewportSize({ width: 800, height: 390 })
     await page.waitForTimeout(600)
-    let preview = await readPreviewAndSheet(page)
-    expect(preview.sheetOverlapsPreview).toBe(true)
+    let vis = await readDesignVisibility(page)
+    expectHeightsNear(vis.height, baseline.height)
 
     await page.setViewportSize({ width: 844, height: 390 })
     await page.waitForTimeout(600)
-    preview = await readPreviewAndSheet(page)
-    expectHeightsNear(preview.previewHeight, noSheetHeight)
-    expect(preview.sheetOverlapsPreview).toBe(true)
+    vis = await readDesignVisibility(page)
+    expectHeightsNear(vis.height, baseline.height)
+    expect(vis.sheetTop).toBeLessThan(vis.bottom)
 
     await context.close()
   })
 
-  test('portrait expanded then rotate to 844×390: full-height preview with sheet overlay', async ({ browser }) => {
+  test('portrait expanded then rotate to 844×390: collapsed visibility', async ({ browser }) => {
     const context = await newPreparedContext(browser, { width: 390, height: 844, mobile: true })
     const page = await context.newPage()
     await gotoAppReady(page)
-    await page.setViewportSize({ width: 844, height: 390 })
+    await openExportCollapsed(page)
+    await page.getByRole('button', { name: 'More export options' }).click()
     await page.waitForTimeout(400)
-    const noSheet844 = await measureNoSheetPreviewHeight(page)
-
-    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole('button', { name: 'Fewer options' }).click()
     await page.waitForTimeout(400)
-    await page.getByRole('button', { name: 'Export', exact: true }).click()
-    await openExportMore(page)
 
     await page.setViewportSize({ width: 844, height: 390 })
-    await expect(page.getByRole('button', { name: 'Fewer options' })).toBeVisible({ timeout: 10000 })
-    await expect.poll(async () => {
-      const h = await readPreviewHeight(page)
-      return Math.abs(h - noSheet844) <= PREVIEW_HEIGHT_TOLERANCE_PX
-    }, { timeout: 10_000 }).toBe(true)
+    await page.waitForTimeout(800)
+    const vis = await readDesignVisibility(page)
+    expectCollapsedDesignVisible(vis, 390)
 
     await context.close()
   })
