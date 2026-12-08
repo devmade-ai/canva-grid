@@ -3,8 +3,6 @@ import { describe, expect, test, beforeEach, afterEach } from '@jest/globals'
 import {
   readCssLengthPx,
   remPx,
-  mainOverlayPxForExportSnap,
-  sheetTopPxForExportSnap,
   measureExportCollapsedScrollerNeedPx,
   snapVhForExportContentPx,
   SNAP_FIT_SLACK_PX,
@@ -12,6 +10,8 @@ import {
   FALLBACK_SHELL_SAFE_BOTTOM_REM,
   shellNavHeightPx,
   shellSafeBottomPx,
+  mobilePreviewMainHeightPx,
+  mobilePreviewSheetOverlayPx,
 } from '../exportSheetSnap.js'
 
 function setRootStyle(vars = {}, fontSizePx = 16) {
@@ -51,32 +51,64 @@ describe('exportSheetSnap', () => {
       expect(readCssLengthPx('--nav-height', FALLBACK_SHELL_NAV_HEIGHT_REM)).toBe(56)
     })
 
-    test('shell nav and safe-bottom use named fallbacks when vars are missing', () => {
-      setRootStyle({ '--nav-height': '', '--safe-bottom': '' })
-      expect(shellNavHeightPx()).toBe(FALLBACK_SHELL_NAV_HEIGHT_REM * remPx())
-      expect(shellSafeBottomPx()).toBe(FALLBACK_SHELL_SAFE_BOTTOM_REM * remPx())
-    })
-
     test('rejects vh and calc() with fallback', () => {
       setRootStyle({ '--nav-height': '10vh', '--safe-bottom': 'calc(1rem + 2px)' })
       expect(readCssLengthPx('--nav-height', 2)).toBe(32)
       expect(readCssLengthPx('--safe-bottom', 1)).toBe(16)
     })
+
+    test('shell nav and safe-bottom use named fallbacks when vars are missing', () => {
+      setRootStyle({ '--nav-height': '', '--safe-bottom': '' })
+      expect(shellNavHeightPx()).toBe(FALLBACK_SHELL_NAV_HEIGHT_REM * remPx())
+      expect(shellSafeBottomPx()).toBe(FALLBACK_SHELL_SAFE_BOTTOM_REM * remPx())
+    })
   })
 
-  describe('mainOverlayPxForExportSnap', () => {
-    test('returns non-negative overlay for typical short-landscape snap', () => {
-      const mainBottom = 334
-      const snapVh = snapVhForExportContentPx(168, 44)
-      const overlay = mainOverlayPxForExportSnap(snapVh, mainBottom)
-      expect(overlay).toBeGreaterThan(80)
-      expect(overlay).toBeLessThan(mainBottom)
-      expect(sheetTopPxForExportSnap(snapVh)).toBeLessThan(mainBottom)
+  describe('mobilePreviewSheetOverlayPx', () => {
+    test('returns 0 for short-landscape export even when sheet is open', () => {
+      expect(
+        mobilePreviewSheetOverlayPx({
+          isMobile: true,
+          mobileSheetOpen: true,
+          exportShortLandscape: true,
+          measuredOverlayPx: 220,
+        }),
+      ).toBe(0)
     })
 
-    test('estimates main bottom when not passed', () => {
-      const snapVh = 52
-      expect(mainOverlayPxForExportSnap(snapVh, 0)).toBeGreaterThan(0)
+    test('uses measured overlay when not short-landscape export', () => {
+      expect(
+        mobilePreviewSheetOverlayPx({
+          isMobile: true,
+          mobileSheetOpen: true,
+          exportShortLandscape: false,
+          measuredOverlayPx: 220,
+        }),
+      ).toBe(220)
+    })
+  })
+
+  describe('mobilePreviewMainHeightPx', () => {
+    test('uses sheet-closed main height for short-landscape export', () => {
+      expect(
+        mobilePreviewMainHeightPx({
+          isMobile: true,
+          exportShortLandscape: true,
+          containerHeight: 300,
+          mainHeightWhenSheetClosed: 180,
+        }),
+      ).toBe(180)
+    })
+
+    test('falls back to live container height when baseline is unknown', () => {
+      expect(
+        mobilePreviewMainHeightPx({
+          isMobile: true,
+          exportShortLandscape: true,
+          containerHeight: 300,
+          mainHeightWhenSheetClosed: null,
+        }),
+      ).toBe(300)
     })
   })
 

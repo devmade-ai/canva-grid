@@ -27,13 +27,13 @@ import KeyboardShortcutsOverlay from './components/KeyboardShortcutsOverlay'
 import ReaderMode from './components/ReaderMode'
 import MobileLayout from './components/MobileLayout'
 import DesktopLayout from './components/DesktopLayout'
-import { SNAP_EXPORT_SHORT_EXPANDED, SNAP_HALF } from './components/BottomSheet'
+import { SNAP_HALF } from './components/BottomSheet'
 import { useOnlineStatus } from './hooks/useOnlineStatus'
 import { platforms, findPlatformGroup } from './config/platforms'
 import { fonts } from './config/fonts'
 import { normalizeStructure } from './utils/cellUtils'
 import { debugLog } from './utils/debugLog'
-import { mainOverlayPxForExportSnap } from './utils/exportSheetSnap'
+import { mobilePreviewMainHeightPx, mobilePreviewSheetOverlayPx } from './utils/exportSheetSnap'
 
 // Swipe threshold for page navigation on mobile (px)
 const SWIPE_THRESHOLD = 50
@@ -170,12 +170,8 @@ function App() {
   const [windowHeight, setWindowHeight] = useState(window.innerHeight)
   // Pixels of <main> covered by the fixed bottom sheet (measured), for preview scale.
   const [mobileSheetOverlayPx, setMobileSheetOverlayPx] = useState(0)
-  const [previewMainBottomPx, setPreviewMainBottomPx] = useState(0)
-  const [exportSheetPreviewContext, setExportSheetPreviewContext] = useState({
-    shortLandscape: false,
-    moreOpen: false,
-    collapsedSnapVh: null,
-  })
+  /** <main> height last measured while the bottom sheet was closed (mobile preview scale baseline). */
+  const [mobileMainHeightWhenSheetClosed, setMobileMainHeightWhenSheetClosed] = useState(null)
   const [isExporting, setIsExporting] = useState(false)
   const cancelExportRef = useRef(false)
   const [showInstallModal, setShowInstallModal] = useState(false)
@@ -196,6 +192,14 @@ function App() {
   const isMobile = useIsMobile()
   const [mobileSheetOpen, setMobileSheetOpen] = useState(true)
   const [sheetSnap, setSheetSnap] = useState(SNAP_HALF)
+  const isShortLandscape = typeof window !== 'undefined'
+    && window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches
+  const exportShortLandscape = isMobile
+    && mobileSheetOpen
+    && activeSection === 'export'
+    && isShortLandscape
+
+
   const [showMobileMenu, setShowMobileMenu] = useState(false)
   const [cellContextMenu, setCellContextMenu] = useState(null) // { cellIndex, position: { x, y } }
   const swipeRef = useRef({ x: 0, y: 0 })
@@ -367,7 +371,21 @@ function App() {
   }, [isMobile])
 
   useEffect(() => {
-    const handleResize = () => setWindowHeight(window.innerHeight)
+    const syncMainBox = () => {
+      const main = previewContainerRef.current
+      if (!main) return
+      const rect = main.getBoundingClientRect()
+      const shortLandscape = window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches
+      setContainerWidth(rect.width)
+      setContainerHeight(rect.height)
+      if (isMobile && !mobileSheetOpen && !isReaderMode && shortLandscape) {
+        setMobileMainHeightWhenSheetClosed(rect.height)
+      }
+    }
+    const handleResize = () => {
+      setWindowHeight(window.innerHeight)
+      syncMainBox()
+    }
     const handleOrientation = () => setTimeout(handleResize, 100)
     window.addEventListener('resize', handleResize)
     window.addEventListener('orientationchange', handleOrientation)
@@ -375,7 +393,7 @@ function App() {
       window.removeEventListener('resize', handleResize)
       window.removeEventListener('orientationchange', handleOrientation)
     }
-  }, [])
+  }, [isMobile, mobileSheetOpen, isReaderMode, isShortLandscape])
 
   // Track container dimensions for responsive preview
   useEffect(() => {
@@ -387,11 +405,15 @@ function App() {
         const height = entry.contentBoxSize?.[0]?.blockSize ?? entry.contentRect.height
         setContainerWidth(width)
         setContainerHeight(height)
+        const shortLandscape = window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches
+        if (isMobile && !mobileSheetOpen && !isReaderMode && shortLandscape) {
+          setMobileMainHeightWhenSheetClosed(height)
+        }
       }
     })
     resizeObserver.observe(container)
     return () => resizeObserver.disconnect()
-  }, [isReaderMode, isMobile])
+  }, [isReaderMode, isMobile, mobileSheetOpen, isShortLandscape])
 
   // Requirement: Preview must refit when the sheet snap changes (dynamic export collapse).
   // Approach: ResizeObserver on <main> and the fixed sheet; subtract measured overlap from
@@ -416,12 +438,15 @@ function App() {
         setMobileSheetOverlayPx(0)
         return
       }
+      if (exportShortLandscape) {
+        setMobileSheetOverlayPx(0)
+        return
+      }
       const main = previewContainerRef.current
       const sheet = document.querySelector('[aria-label="Tab controls"]')
       if (!main || !sheet) return
       const mainRect = main.getBoundingClientRect()
       const sheetTop = sheet.getBoundingClientRect().top
-      setPreviewMainBottomPx(mainRect.bottom)
       setMobileSheetOverlayPx(Math.max(0, mainRect.bottom - sheetTop))
     }
 
@@ -464,7 +489,7 @@ function App() {
     mobileSheetOpen,
     sheetSnap,
     windowHeight,
-    exportSheetPreviewContext.collapsedSnapVh,
+    exportShortLandscape,
   ])
 
   // Calculate scale to auto-fit preview in container
@@ -488,30 +513,23 @@ function App() {
     //     picks up the padding change, recalculates scale, causes dimension flicker,
     //     and scroll only worked on initial load (not on subsequent sheet opens).
     //   - Keep the 200px floor: Rejected — it is what painted the canvas under the dock.
+    // Read live <main> box to avoid stale ResizeObserver state after viewport rotation.
     const maxWidth = isMobile
       ? Math.max(containerWidth - 8, 200)
       : Math.max(containerWidth - 32, 200)
-    // Requirement: Short-landscape export expanded — drawer overlays preview; scale stays at collapsed overlap.
-    // Approach: Derive collapsed overlay from export collapsed snap vh + main bottom (BottomSheet geometry).
-    // Alternatives:
-    //   - Latch overlay only while !moreOpen: Rejected — rotate-to-landscape while expanded leaves floor at 0.
-    let sheetOverlay = 0
-    if (isMobile && mobileSheetOpen) {
-      const collapsedSnapVh = exportSheetPreviewContext.collapsedSnapVh
-      const exportSheetExpandedSnap =
-        exportSheetPreviewContext.shortLandscape
-        && (exportSheetPreviewContext.moreOpen || sheetSnap >= SNAP_EXPORT_SHORT_EXPANDED - 0.5)
-      const useCollapsedFloor =
-        exportSheetExpandedSnap
-        && collapsedSnapVh != null
-      const collapsedOverlayPx = useCollapsedFloor
-        ? mainOverlayPxForExportSnap(collapsedSnapVh, previewMainBottomPx)
-        : 0
-      sheetOverlay = useCollapsedFloor && collapsedOverlayPx > 0
-        ? collapsedOverlayPx
-        : mobileSheetOverlayPx
-    }
-    const visibleHeight = containerHeight - sheetOverlay - 8
+    const sheetOverlay = mobilePreviewSheetOverlayPx({
+      isMobile,
+      mobileSheetOpen,
+      exportShortLandscape,
+      measuredOverlayPx: mobileSheetOverlayPx,
+    })
+    const mainHeightBasis = mobilePreviewMainHeightPx({
+      isMobile,
+      exportShortLandscape,
+      containerHeight,
+      mainHeightWhenSheetClosed: mobileMainHeightWhenSheetClosed,
+    })
+    const visibleHeight = mainHeightBasis - sheetOverlay - 8
     const maxHeight = isMobile
       ? Math.max(visibleHeight, 1)
       : windowHeight * 0.7
@@ -527,11 +545,8 @@ function App() {
     hasMultiplePages,
     mobileSheetOpen,
     mobileSheetOverlayPx,
-    previewMainBottomPx,
-    exportSheetPreviewContext.shortLandscape,
-    exportSheetPreviewContext.moreOpen,
-    exportSheetPreviewContext.collapsedSnapVh,
-    sheetSnap,
+    exportShortLandscape,
+    mobileMainHeightWhenSheetClosed,
   ])
 
   const isCanvasEmpty = useMemo(() => {
@@ -786,7 +801,6 @@ function App() {
         setCellContextMenu={setCellContextMenu}
         handleCellLongPress={handleCellLongPress}
         handleCellContextAction={handleCellContextAction}
-        onExportSheetPreviewContextChange={setExportSheetPreviewContext}
       />
     )
   }

@@ -150,7 +150,6 @@ export default function MobileLayout({
   setCellContextMenu,
   handleCellLongPress,
   handleCellContextAction,
-  onExportSheetPreviewContextChange,
 }) {
   // Stable callback for BurgerMenu onClose — prevents useEscapeKey from
   // re-attaching its listener every render while the menu is open.
@@ -167,20 +166,13 @@ export default function MobileLayout({
     if (toast) addToast(toast.message, { type: toast.type })
   }, [checkForUpdate, addToast])
 
-  const [isShortLandscape, setIsShortLandscape] = useState(false)
+  const isShortLandscape = typeof window !== 'undefined'
+    && window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches
   const [exportMoreOpen, setExportMoreOpen] = useState(false)
   const [exportCollapsedSnapVh, setExportCollapsedSnapVh] = useState(SNAP_HALF)
   const handleExportCollapsedHeight = useCallback(({ exportScrollerNeedPx, handlePx }) => {
     setExportCollapsedSnapVh(snapVhForExportContentPx(exportScrollerNeedPx, handlePx))
   }, [])
-  useEffect(() => {
-    const mq = window.matchMedia('(orientation: landscape) and (max-height: 500px)')
-    const update = () => setIsShortLandscape(mq.matches)
-    update()
-    mq.addEventListener('change', update)
-    return () => mq.removeEventListener('change', update)
-  }, [])
-
   const exportShortLandscapeSheet = activeSection === 'export' && isShortLandscape
   useEffect(() => {
     if (activeSection !== 'export') {
@@ -189,23 +181,11 @@ export default function MobileLayout({
     }
   }, [activeSection])
   useEffect(() => {
-    onExportSheetPreviewContextChange?.({
-      shortLandscape: exportShortLandscapeSheet,
-      moreOpen: exportMoreOpen,
-      collapsedSnapVh: exportShortLandscapeSheet ? exportCollapsedSnapVh : null,
-    })
-  }, [
-    exportShortLandscapeSheet,
-    exportMoreOpen,
-    exportCollapsedSnapVh,
-    onExportSheetPreviewContextChange,
-  ])
-  useEffect(() => {
     if (!exportShortLandscapeSheet) return
     setSheetSnap(exportMoreOpen ? SNAP_EXPORT_SHORT_EXPANDED : exportCollapsedSnapVh)
   }, [exportShortLandscapeSheet, exportMoreOpen, exportCollapsedSnapVh, setSheetSnap])
 
-  // Requirement: Collapsed snap for preview floor must exist before first collapsed frame (rotate while expanded).
+  // Requirement: Collapsed snap fits export chrome on short landscape (sheet overlay does not shrink preview).
   useEffect(() => {
     if (!exportShortLandscapeSheet) return
     const refreshCollapsedSnap = () => {

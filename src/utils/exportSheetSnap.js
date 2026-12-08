@@ -3,12 +3,7 @@
 // Alternatives:
 //   - Minimal snap via scroller max-height alone: Rejected — forces a tall snap and wastes canvas.
 
-import {
-  SHEET_CAP_REM,
-  SNAP_EXPORT_SHORT_EXPANDED,
-  SNAP_HALF,
-  SNAP_FULL,
-} from '../components/bottomSheetConstants.js'
+import { SNAP_EXPORT_SHORT_EXPANDED, SNAP_HALF } from '../components/bottomSheetConstants.js'
 
 /** Rounding slack when converting measured export chrome px → snap vh (fit-content snap). */
 export const SNAP_FIT_SLACK_PX = 14
@@ -39,22 +34,6 @@ export function readCssLengthPx(name, fallbackRem) {
   return n
 }
 
-function readAppHeightPx() {
-  if (typeof window === 'undefined') return 0
-  const H = window.innerHeight
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--app-height').trim()
-  if (raw.includes('calc(') || /vh|%$/i.test(raw)) return H
-  if (raw.endsWith('px')) {
-    const px = parseFloat(raw)
-    if (Number.isFinite(px) && px > 0) return px
-  }
-  if (raw.endsWith('rem')) {
-    const px = parseFloat(raw) * remPx()
-    if (Number.isFinite(px) && px > 0) return px
-  }
-  return H
-}
-
 export function remPx() {
   if (typeof document === 'undefined') return 16
   return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
@@ -79,28 +58,39 @@ export function bottomSheetScrollerPaddingPx() {
 }
 
 /**
- * Sheet top (viewport px) for a snap value — mirrors BottomSheet translateY + height cap.
- * @param {number} snapVh visible snap in vh (same units as sheetSnap state)
+ * Sheet overlay subtracted from <main> for mobile preview scale.
+ * Requirement: Short-landscape export — sheet is visual overlay only; preview uses full main height.
+ * Alternatives:
+ *   - Measured overlay / collapsed snap floor: Rejected — preview stayed ~108px (devMade feedback).
  */
-export function sheetTopPxForExportSnap(snapVh) {
-  if (typeof window === 'undefined' || !snapVh) return 0
-  const H = window.innerHeight
-  const appHeight = readAppHeightPx()
-  const sheetHeightPx = Math.min((SNAP_FULL / 100) * H, appHeight - SHEET_CAP_REM * remPx())
-  const translatePx = ((SNAP_FULL - snapVh) / 100) * H
-  return H - sheetHeightPx + translatePx
+export function mobilePreviewSheetOverlayPx({
+  isMobile,
+  mobileSheetOpen,
+  exportShortLandscape,
+  measuredOverlayPx,
+}) {
+  if (!isMobile || !mobileSheetOpen) return 0
+  if (exportShortLandscape) return 0
+  return Math.max(0, measuredOverlayPx)
 }
 
-function estimateMainBottomPx() {
-  if (typeof window === 'undefined') return 0
-  return window.innerHeight - shellNavHeightPx() - shellSafeBottomPx()
-}
-
-/** Pixels of <main> covered when the sheet is at snapVh (matches measured overlay). */
-export function mainOverlayPxForExportSnap(snapVh, mainBottomPx) {
-  if (!snapVh) return 0
-  const bottom = mainBottomPx > 0 ? mainBottomPx : estimateMainBottomPx()
-  return Math.max(0, bottom - sheetTopPxForExportSnap(snapVh))
+/**
+ * <main> block-size used for mobile preview scale.
+ * Requirement: Short-landscape export — sheet is overlay-only; scale matches sheet-closed main height.
+ * Alternatives:
+ *   - Live containerHeight while sheet open: Rejected — hiding ContextBar grows main and upscales preview.
+ */
+export function mobilePreviewMainHeightPx({
+  isMobile,
+  exportShortLandscape,
+  containerHeight,
+  mainHeightWhenSheetClosed,
+}) {
+  if (!isMobile) return containerHeight
+  if (exportShortLandscape && mainHeightWhenSheetClosed != null) {
+    return mainHeightWhenSheetClosed
+  }
+  return containerHeight
 }
 
 function flexColumnGapPx(flexRoot) {
