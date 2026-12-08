@@ -690,7 +690,7 @@ export default memo(function ExportButtons({
                 title={opt.description}
                 aria-label={`Select ${opt.label} format`}
                 data-testid={`export-format-${opt.id}`}
-                className={`btn btn-xs join-item min-h-10 min-w-10 flex-1 px-1 ${
+                className={`btn btn-xs join-item min-h-11 min-w-11 flex-1 px-1 ${
                   exportFormat === opt.id ? 'btn-primary' : 'btn-ghost'
                 }`}
               >

@@ -266,9 +266,7 @@ for (const vp of SHORT_LANDSCAPE_VIEWPORTS) {
       expect(layout.downloadOk).toBe(true)
       expect(layout.joinOk).toBe(true)
       expect(layout.toggleOk).toBe(true)
-      if (vp.width === 844 && vp.height === 390) {
-        expect(layout.formatPillsOk).toBe(true)
-      }
+      expect(layout.formatPillsOk).toBe(true)
 
       await context.close()
     })
@@ -287,6 +285,9 @@ for (const vp of SHORT_LANDSCAPE_VIEWPORTS) {
       expectHeightsNear(expanded.top, collapsed.top)
       expectHeightsNear(expanded.bottom, collapsed.bottom)
       expect(expanded.sheetTop).toBeLessThan(expanded.bottom)
+
+      const expandedLayout = await readExportLandscapeLayout(page)
+      expect(expandedLayout.formatPillsOk).toBe(true)
 
       await context.close()
     })
