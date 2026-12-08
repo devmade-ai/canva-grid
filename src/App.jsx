@@ -220,9 +220,11 @@ function App() {
 
   useEffect(() => {
     if (!exportShortLandscape) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- leave export short-landscape overlay latch
+      // Requirement: Portrait after short-landscape export must not reuse landscape latch values.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clear short-landscape overlay latch
       setExportShortLandscapeFrozenOverlayPx(0)
       setExportShortLandscapeFrozenGapPx(0)
+      setExportPreviewGapPx(0)
       return
     }
     if (!exportMoreOpen) return
@@ -609,16 +611,29 @@ function App() {
     const maxWidth = isMobile
       ? Math.max(containerWidth - 8, 200)
       : Math.max(containerWidth - 32, 200)
+    const liveMainRect =
+      isMobile && typeof document !== 'undefined'
+        ? document.querySelector('main')?.getBoundingClientRect()
+        : null
+    const layoutMainHeight = liveMainRect?.height ?? containerHeight
+    const liveSheetTop =
+      typeof document !== 'undefined'
+        ? document.querySelector('[aria-label="Tab controls"]')?.getBoundingClientRect().top
+        : null
+    const liveMeasuredOverlay =
+      liveMainRect != null && liveSheetTop != null
+        ? Math.max(0, liveMainRect.bottom - liveSheetTop)
+        : mobileSheetOverlayPx
     const sheetOverlay = mobilePreviewSheetOverlayPx({
       isMobile,
       mobileSheetOpen,
       exportShortLandscape,
       exportMoreOpen,
-      measuredOverlayPx: mobileSheetOverlayPx,
+      measuredOverlayPx: exportShortLandscape ? mobileSheetOverlayPx : liveMeasuredOverlay,
       frozenCollapsedOverlayPx:
         exportShortLandscape && exportMoreOpen
           ? exportPreviewLatch.overlap
-          : exportShortLandscapeFrozenOverlayPx,
+          : 0,
     })
     const previewPadPx = exportShortLandscape ? 0 : 8
     const collapsedExportGapPx = exportShortLandscape
@@ -629,7 +644,7 @@ function App() {
     const visibleHeight =
       exportShortLandscape && collapsedExportGapPx > 0
         ? collapsedExportGapPx
-        : containerHeight - sheetOverlay - previewPadPx
+        : layoutMainHeight - sheetOverlay - previewPadPx
     const maxHeight = isMobile
       ? Math.max(visibleHeight, 1)
       : windowHeight * 0.7
@@ -647,9 +662,11 @@ function App() {
     mobileSheetOverlayPx,
     exportShortLandscape,
     exportMoreOpen,
-    exportShortLandscapeFrozenOverlayPx,
     exportPreviewGapPx,
     exportPreviewLatch,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- live viewport invalidates overlay math after rotation
+    viewportWidth,
+    viewportHeight,
   ])
 
   const isCanvasEmpty = useMemo(() => {

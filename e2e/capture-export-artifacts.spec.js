@@ -59,6 +59,28 @@ test('capture export landscape review shots', async ({ browser }) => {
     await context.close()
   }
 
+  {
+    const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })
+    const page = await context.newPage()
+    await gotoAppReady(page)
+    await page.getByRole('button', { name: 'Export', exact: true }).click()
+    await page.getByRole('button', { name: /^Download/ }).waitFor({ state: 'visible' })
+    await page.locator('[data-export-compact-primary] .export-more-toggle').click()
+    await page.waitForTimeout(500)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.waitForTimeout(900)
+    const portVis = await page.evaluate(() => {
+      const pr = document.querySelector('[data-canvas-preview]')?.getBoundingClientRect()
+      const sheetTop = document.querySelector('[aria-label="Tab controls"]')?.getBoundingClientRect().top
+      return { height: pr?.height ?? 0, sheetTop: sheetTop ?? 0 }
+    })
+    await page.screenshot({
+      path: join(outDir, `export-390x844-after-landscape-expanded-rotate-${stamp}.png`),
+    })
+    await context.close()
+    process.stdout.write(`${JSON.stringify({ portraitAfter844Rotate: portVis })}\n`)
+  }
+
   let lplExpandedH = 0
   {
     const context = await newPreparedContext(browser, { width: 844, height: 390, mobile: true })

@@ -180,9 +180,23 @@ export default function MobileLayout({
     }
   }, [activeSection, onExportMoreOpenChange])
   useEffect(() => {
-    if (!exportShortLandscapeSheet) return
+    if (!exportShortLandscapeSheet) {
+      // Requirement: Leaving short-landscape export restores portrait half-sheet snap.
+      // Alternatives:
+      //   - Keep landscape exportCollapsedSnapVh in portrait: Rejected — sheet top ~169px vs ~464px fresh.
+      if (activeSection === 'export') {
+        setSheetSnap(SNAP_HALF)
+      }
+      return
+    }
     setSheetSnap(exportMoreOpen ? SNAP_EXPORT_SHORT_EXPANDED : exportCollapsedSnapVh)
-  }, [exportShortLandscapeSheet, exportMoreOpen, exportCollapsedSnapVh, setSheetSnap])
+  }, [
+    exportShortLandscapeSheet,
+    exportMoreOpen,
+    exportCollapsedSnapVh,
+    activeSection,
+    setSheetSnap,
+  ])
 
   // Requirement: Collapsed snap fits export chrome on short landscape (sheet overlay does not shrink preview).
   useEffect(() => {

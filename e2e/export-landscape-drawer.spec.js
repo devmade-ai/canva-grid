@@ -93,15 +93,42 @@ async function openExportCollapsed(page) {
 }
 
 async function openExportMore(page) {
-  const primaryToggle = page.locator('.export-buttons-primary .export-more-toggle')
-  if (await primaryToggle.count()) {
-    await primaryToggle.click()
-    await expect(primaryToggle).toHaveAttribute('aria-expanded', 'true')
+  const compactToggle = page.locator('[data-export-compact-primary] .export-more-toggle')
+  if (await compactToggle.isVisible()) {
+    await compactToggle.click()
   } else {
     await page.getByRole('button', { name: 'More export options' }).click()
-    await expect(page.getByRole('button', { name: 'Fewer options' })).toBeVisible()
   }
+  await page.getByRole('button', { name: 'Save as PDF' }).waitFor({ state: 'visible', timeout: 8000 })
   await page.waitForTimeout(450)
+}
+
+let cachedFreshPortraitExpanded = null
+
+async function readFreshPortraitExpandedBaseline(browser) {
+  if (cachedFreshPortraitExpanded) return cachedFreshPortraitExpanded
+  const context = await newPreparedContext(browser, { width: 390, height: 844, mobile: true })
+  const page = await context.newPage()
+  await gotoAppReady(page)
+  await openExportCollapsed(page)
+  await openExportMore(page)
+  await page.waitForTimeout(600)
+  cachedFreshPortraitExpanded = await readDesignVisibility(page)
+  await context.close()
+  return cachedFreshPortraitExpanded
+}
+
+async function expectPortraitExpandedMatchesFresh(page, fresh) {
+  await expect.poll(async () => {
+    const vis = await readDesignVisibility(page)
+    return vis.height > 300 && vis.sheetTop > 350
+  }, { timeout: 12_000 }).toBe(true)
+
+  const vis = await readDesignVisibility(page)
+  expectHeightsNear(vis.height, fresh.height)
+  expectHeightsNear(vis.top, fresh.top)
+  expectHeightsNear(vis.bottom, fresh.bottom)
+  expectHeightsNear(vis.sheetTop, fresh.sheetTop)
 }
 
 async function readPreviewAndSheet(page) {
@@ -390,6 +417,36 @@ test.describe('Export drawer latch edge cases', () => {
 
     await context.close()
   })
+
+  test.describe.configure({ mode: 'serial' })
+  let freshPortraitExpandedLatch = null
+
+  test.beforeAll(async ({ browser }) => {
+    freshPortraitExpandedLatch = await readFreshPortraitExpandedBaseline(browser)
+  })
+
+  for (const vp of SHORT_LANDSCAPE_VIEWPORTS) {
+    test(`expanded @${vp.label} → portrait while expanded matches fresh portrait expand`, async ({
+      browser,
+    }) => {
+      const fresh = freshPortraitExpandedLatch
+      const context = await newPreparedContext(browser, {
+        width: vp.width,
+        height: vp.height,
+        mobile: true,
+      })
+      const page = await context.newPage()
+      await gotoAppReady(page)
+      await openExportCollapsed(page)
+      await openExportMore(page)
+
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.waitForTimeout(900)
+      await expectPortraitExpandedMatchesFresh(page, fresh)
+
+      await context.close()
+    })
+  }
 
   test('portrait expanded then rotate to 844×390: collapsed visibility', async ({ browser }) => {
     const context = await newPreparedContext(browser, { width: 390, height: 844, mobile: true })
