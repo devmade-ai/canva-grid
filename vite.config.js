@@ -110,6 +110,29 @@ function seoLandingHtml() {
   }
 }
 
+// Requirement: exactly one Buffer implementation in the production bundle.
+// Approach: resolve the plugin's injected `vite-plugin-node-polyfills/shims/buffer`
+//   import to its ESM file before any other resolver runs.
+// Why: Vite 6 adds the `require` export condition when a CommonJS module imports
+//   (Vite 5 did not). The plugin maps `require` to index.cjs and `import` to
+//   index.js, so browserify-zlib and png-chunk-itxt got a second Buffer copy in
+//   the eager entry chunk, adding ~28 KB raw to every cold load.
+// Alternatives:
+//   - Newer vite-plugin-node-polyfills (0.24.0, 0.28.0): same dual exports, same duplicate. Rejected.
+//   - resolve.alias entry for the specifier: Rejected. The CommonJS import path does not go through it.
+//   - Accept the duplicate: Rejected. Extra initial JS, and two Buffer classes live at once.
+function pinBufferShimToEsm() {
+  const BUFFER_SHIM_ESM = resolve(__dirname, 'node_modules/vite-plugin-node-polyfills/shims/buffer/dist/index.js')
+  return {
+    name: 'pin-buffer-shim-esm',
+    apply: 'build',
+    enforce: 'pre',
+    resolveId(source) {
+      return source === 'vite-plugin-node-polyfills/shims/buffer' ? BUFFER_SHIM_ESM : null
+    },
+  }
+}
+
 // https://vite.dev/config/
 // Requirement: image metadata libs (node-webpmux, png-chunk-itxt) expect Node Buffer/zlib/fs/path in prod bundles.
 // Approach: vite-plugin-node-polyfills for Buffer+zlib; fs/path aliased to empty stubs (browser uses buffers only).
@@ -123,6 +146,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    pinBufferShimToEsm(),
     nodePolyfills({
       include: ['buffer', 'zlib'],
       globals: {

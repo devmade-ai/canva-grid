@@ -518,7 +518,7 @@ Tab descriptions (workflow-based organization):
 
 ## Tech Stack
 
-- Vite 5 + React 18
+- Vite 6 + React 18
 - Tailwind CSS 4 + DaisyUI 5 (2 theme combos: Mono + Luxe)
 - html-to-image for rendering
 - JSZip + file-saver for batch export
